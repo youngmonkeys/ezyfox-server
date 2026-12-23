@@ -14,8 +14,8 @@ public class EzyUserRequestException extends IllegalStateException {
         Object data,
         Exception e) {
         super(
-            "handle request: " + command + " with data: " +
-                data + " error",
+            "handle request: " + command + " with data type: " +
+                (data != null ? data.getClass().getName() : "null") + " error",
             e
         );
         this.command = command;

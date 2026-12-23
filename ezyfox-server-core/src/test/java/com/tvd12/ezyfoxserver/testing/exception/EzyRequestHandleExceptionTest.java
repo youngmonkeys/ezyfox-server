@@ -28,4 +28,18 @@ public class EzyRequestHandleExceptionTest extends BaseTest {
         assert exception.getCommand() == EzyCommand.LOGIN;
         assert exception.getData() != null;
     }
+
+    @Test
+    public void messageContainsDataTypeOnlyTest() {
+        EzySession session = Mockito.mock(EzySession.class);
+        Mockito.when(session.getName()).thenReturn("hello world");
+        EzyRequestHandleException exception = EzyRequestHandleException
+            .requestHandleException(session, EzyCommand.LOGIN, "secret", new Exception());
+        EzyRequestHandleException nullDataException = EzyRequestHandleException
+            .requestHandleException(session, EzyCommand.LOGIN, null, new Exception());
+        assert exception.getMessage().equals(
+            "error when handle request from: hello world, command: LOGIN, data type: java.lang.String"
+        );
+        assert nullDataException.getMessage().endsWith("data type: null");
+    }
 }

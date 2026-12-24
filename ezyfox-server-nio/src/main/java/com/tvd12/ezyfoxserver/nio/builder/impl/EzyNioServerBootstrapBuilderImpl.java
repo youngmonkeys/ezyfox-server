@@ -29,8 +29,6 @@ public class EzyNioServerBootstrapBuilderImpl
     extends EzyHttpServerBootstrapBuilder
     implements EzyNioServerBootstrapBuilder {
 
-    private static final int STATS_QUEUE_CAPACITY = 100000;
-
     @Override
     protected EzyServerBootstrap newServerBootstrap() {
         ExecutorService statsThreadPool = newStatsThreadPool();
@@ -141,7 +139,7 @@ public class EzyNioServerBootstrapBuilderImpl
             threadPoolSize,
             0L,
             TimeUnit.MILLISECONDS,
-            new LinkedBlockingQueue<>(STATS_QUEUE_CAPACITY),
+            new LinkedBlockingQueue<>(getQueueCapacitySetting().getStatistics()),
             EzyExecutors.newThreadFactory("statistics"),
             new ThreadPoolExecutor.DiscardPolicy()
         );
@@ -153,6 +151,7 @@ public class EzyNioServerBootstrapBuilderImpl
         return newSocketDataReceiverBuilder()
             .handlerGroupManager(handlerGroupManager)
             .threadPoolSize(getThreadPoolSizeSetting().getSocketDataReceiver())
+            .queueCapacity(getQueueCapacitySetting().getSocketDataReceiver())
             .build();
     }
 

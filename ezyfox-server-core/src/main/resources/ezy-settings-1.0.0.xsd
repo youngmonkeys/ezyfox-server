@@ -10,6 +10,7 @@
                 <xs:element ref="node-name" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="max-sessions" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="thread-pool-size" minOccurs="0" maxOccurs="1"/>
+                <xs:element ref="queue-capacity" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="streaming" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="http" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="socket" minOccurs="0" maxOccurs="1"/>
@@ -34,6 +35,7 @@
     <xs:element name="protocols" type="protocols-type"/>
     <xs:element name="streaming" type="streaming-type"/>
     <xs:element name="thread-pool-size" type="thread-pool-size-type"/>
+    <xs:element name="queue-capacity" type="queue-capacity-type"/>
     <xs:element name="administrators" type="administrators-type"/>
     <xs:element name="session-management" type="session-management-type"/>
     <xs:element name="event-controllers" type="event-controllers-type"/>
@@ -50,6 +52,14 @@
             <xs:element name="extension-request-handler" type="xs:integer" maxOccurs="1" minOccurs="0"/>
             <xs:element name="socket-disconnection-handler" type="xs:integer" maxOccurs="1" minOccurs="0"/>
             <xs:element name="socket-user-removal-handler" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+        </xs:all>
+    </xs:complexType>
+
+    <xs:complexType name="queue-capacity-type">
+        <xs:all>
+            <xs:element name="statistics" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="socket-data-receiver" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="udp-data-handler" type="xs:integer" maxOccurs="1" minOccurs="0"/>
         </xs:all>
     </xs:complexType>
 

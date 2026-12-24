@@ -11,6 +11,7 @@ import com.tvd12.ezyfoxserver.nio.handler.EzyHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.handler.EzyNioHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.websocket.EzyWsHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
+import com.tvd12.ezyfoxserver.setting.EzySimpleQueueCapacitySetting;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
 import org.eclipse.jetty.websocket.api.Session;
 
@@ -36,7 +37,8 @@ public class EzySocketDataReceiver
     protected final Set<SocketChannel> pendingTcpChannels =
         ConcurrentHashMap.newKeySet();
 
-    public static final int DEFAULT_QUEUE_CAPACITY = 10000;
+    public static final int DEFAULT_QUEUE_CAPACITY =
+        EzySimpleQueueCapacitySetting.DEFAULT_SOCKET_DATA_RECEIVER;
 
     public EzySocketDataReceiver(Builder builder) {
         this.threadPoolSize = builder.threadPoolSize;

@@ -18,6 +18,12 @@
         <socket-user-removal-handler>3</socket-user-removal-handler>
     </thread-pool-size>
 
+    <queue-capacity>
+        <statistics>100000</statistics>
+        <socket-data-receiver>10000</socket-data-receiver>
+        <udp-data-handler>10000</udp-data-handler>
+    </queue-capacity>
+
     <streaming>
         <enable>true</enable>
     </streaming>

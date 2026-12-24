@@ -65,6 +65,10 @@ public class EzySimpleSettings implements EzySettings {
     protected EzySimpleThreadPoolSizeSetting threadPoolSize
         = new EzySimpleThreadPoolSizeSetting();
 
+    @XmlElement(name = "queue-capacity")
+    protected EzySimpleQueueCapacitySetting queueCapacity
+        = new EzySimpleQueueCapacitySetting();
+
     @XmlElement(name = "session-management")
     protected EzySimpleSessionManagementSetting sessionManagement
         = new EzySimpleSessionManagementSetting();
@@ -113,6 +117,7 @@ public class EzySimpleSettings implements EzySettings {
         map.put("nodeName", nodeName);
         map.put("maxSessions", maxSessions);
         map.put("threadPoolSize", threadPoolSize.toMap());
+        map.put("queueCapacity", queueCapacity.toMap());
         map.put("streaming", streaming.toMap());
         map.put("socket", socket.toMap());
         map.put("udp", udp.toMap());

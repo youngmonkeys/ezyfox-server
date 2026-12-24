@@ -18,6 +18,7 @@ import com.tvd12.ezyfoxserver.entity.EzySession;
 import com.tvd12.ezyfoxserver.nio.socket.EzySocketDataReceiver;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManagerAware;
+import com.tvd12.ezyfoxserver.setting.EzySimpleQueueCapacitySetting;
 import com.tvd12.ezyfoxserver.socket.*;
 import com.tvd12.ezyfoxserver.wrapper.EzySessionManager;
 import com.tvd12.ezyfoxserver.wrapper.EzySessionManagerAware;
@@ -53,7 +54,8 @@ public class EzySimpleNioUdpDataHandler
     @Setter
     protected EzySocketDataReceiver socketDataReceiver;
 
-    public static final int DEFAULT_QUEUE_CAPACITY = 10000;
+    public static final int DEFAULT_QUEUE_CAPACITY =
+        EzySimpleQueueCapacitySetting.DEFAULT_UDP_DATA_HANDLER;
 
     public EzySimpleNioUdpDataHandler(int threadPoolSize) {
         this(threadPoolSize, DEFAULT_QUEUE_CAPACITY);

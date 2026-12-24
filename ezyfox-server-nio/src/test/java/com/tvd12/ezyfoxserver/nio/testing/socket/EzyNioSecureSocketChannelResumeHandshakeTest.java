@@ -18,6 +18,7 @@ import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -187,6 +188,75 @@ public class EzyNioSecureSocketChannelResumeHandshakeTest {
         verify(channel, times(1)).write(any(ByteBuffer.class));
     }
 
+    @Test
+    public void handshakeAbortedWhenPeerSendsSshBannerTest() throws Exception {
+        // given
+        EzyNioSecureSocketChannel sut = newRealSecureChannel(5000);
+        clientChannel.write(
+            ByteBuffer.wrap(
+                "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13\r\n".getBytes(StandardCharsets.US_ASCII)
+            )
+        );
+        Thread.sleep(100);
+
+        // when
+        long startTime = System.currentTimeMillis();
+        Throwable e = Asserts.assertThrows(sut::handshake);
+        long elapsedTime = System.currentTimeMillis() - startTime;
+
+        // then
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(sut.isHandshakeComplete());
+        Asserts.assertTrue(elapsedTime < 1000);
+    }
+
+    @Test
+    public void handshakeAbortedWhenPeerSendsPlainBytesTest() throws Exception {
+        // given
+        EzyNioSecureSocketChannel sut = newRealSecureChannel(5000);
+        clientChannel.write(ByteBuffer.wrap(new byte[] {0x00, 0x00, 0x09, 0x41, 0x0b, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06}));
+        Thread.sleep(100);
+
+        // when
+        Throwable e = Asserts.assertThrows(sut::handshake);
+
+        // then
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(sut.isHandshakeComplete());
+    }
+
+    @Test
+    public void handshakeAbortedWhenPeerClosesBeforeHandshakeTest() throws Exception {
+        // given
+        EzyNioSecureSocketChannel sut = newRealSecureChannel(5000);
+        clientChannel.close();
+        Thread.sleep(100);
+
+        // when
+        Throwable e = Asserts.assertThrows(sut::handshake);
+
+        // then
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertFalse(sut.isHandshakeComplete());
+    }
+
+    @Test
+    public void handshakeNotAbortedWhenPeerSendsPartialClientHelloTest() throws Exception {
+        // given
+        EzyNioSecureSocketChannel sut = newRealSecureChannel(5000);
+        clientChannel.write(ByteBuffer.wrap(new byte[] {0x16, 0x03, 0x01, 0x02, 0x00, 0x01}));
+        Thread.sleep(100);
+
+        // when
+        sut.handshake();
+
+        // then
+        Asserts.assertFalse(sut.isHandshakeComplete());
+        Asserts.assertFalse(sut.isHandshakeTimeout());
+    }
+
     private SSLEngine mockSslEngine() {
         SSLEngine sslEngine = mock(SSLEngine.class);
         SSLSession sslSession = mock(SSLSession.class);
@@ -195,6 +265,17 @@ public class EzyNioSecureSocketChannelResumeHandshakeTest {
         when(sslSession.getApplicationBufferSize()).thenReturn(128);
         when(sslEngine.getHandshakeStatus()).thenReturn(SSLEngineResult.HandshakeStatus.NEED_UNWRAP);
         return sslEngine;
+    }
+
+    private EzyNioSecureSocketChannel newRealSecureChannel(int handshakeTimeout) throws Exception {
+        SSLContext sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(null, null, null);
+        return new EzyNioSecureSocketChannel(
+            acceptedChannel,
+            new EzySslContextProxy(() -> sslContext),
+            handshakeTimeout,
+            128
+        );
     }
 
     private EzyNioSecureSocketChannel newSecureChannel(SSLEngine sslEngine, int handshakeTimeout) {

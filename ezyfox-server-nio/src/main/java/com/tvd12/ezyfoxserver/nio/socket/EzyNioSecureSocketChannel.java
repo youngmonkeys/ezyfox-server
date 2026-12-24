@@ -91,6 +91,7 @@ public class EzyNioSecureSocketChannel
         SSLEngineResult.HandshakeStatus handshakeStatus = engine.getHandshakeStatus();
         long currentTime;
         long endTime = handshakeEndTime;
+        boolean aborted = false;
         while (handshakeStatus != FINISHED && handshakeStatus != NOT_HANDSHAKING) {
             currentTime = System.currentTimeMillis();
             if (currentTime >= endTime) {
@@ -117,6 +118,7 @@ public class EzyNioSecureSocketChannel
                             );
                         }
                         engine.closeOutbound();
+                        aborted = true;
                         handshakeStatus = engine.getHandshakeStatus();
                         break;
                     }
@@ -133,6 +135,7 @@ public class EzyNioSecureSocketChannel
                             e
                         );
                         engine.closeOutbound();
+                        aborted = true;
                         handshakeStatus = engine.getHandshakeStatus();
                         break;
                     }
@@ -149,6 +152,7 @@ public class EzyNioSecureSocketChannel
                                 throw new SSLException("status CLOSED while outbound done");
                             } else {
                                 engine.closeOutbound();
+                                aborted = true;
                                 handshakeStatus = engine.getHandshakeStatus();
                                 break;
                             }
@@ -163,6 +167,7 @@ public class EzyNioSecureSocketChannel
                         handshakeStatus = result.getHandshakeStatus();
                     } catch (SSLException e) {
                         engine.closeOutbound();
+                        aborted = true;
                         handshakeStatus = engine.getHandshakeStatus();
                         logger.info(
                             "a problem was encountered while processing the data " +
@@ -183,6 +188,7 @@ public class EzyNioSecureSocketChannel
                                 "should not happen, buffer underflow occurred after a wrap."
                             );
                         case CLOSED:
+                            aborted = true;
                             try {
                                 writeOrTimeout(channel, outboundNetBuffer, endTime);
                                 peerNetData.clear();
@@ -210,6 +216,9 @@ public class EzyNioSecureSocketChannel
                     handshakeStatus = engine.getHandshakeStatus();
                     break;
             }
+        }
+        if (aborted) {
+            throw new SSLException("SSL handshake aborted");
         }
         /*
          * A client can send application data immediately after its final

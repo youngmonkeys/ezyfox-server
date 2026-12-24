@@ -7,11 +7,13 @@ import com.tvd12.ezyfoxserver.EzySimpleZone;
 import com.tvd12.ezyfoxserver.api.EzyResponseApi;
 import com.tvd12.ezyfoxserver.constant.EzyCommand;
 import com.tvd12.ezyfoxserver.constant.EzyILoginError;
+import com.tvd12.ezyfoxserver.constant.EzyLoginError;
 import com.tvd12.ezyfoxserver.context.EzyServerContext;
 import com.tvd12.ezyfoxserver.context.EzySimpleServerContext;
 import com.tvd12.ezyfoxserver.context.EzyZoneContext;
 import com.tvd12.ezyfoxserver.controller.EzyLoginController;
 import com.tvd12.ezyfoxserver.controller.EzyLoginProcessor;
+import com.tvd12.ezyfoxserver.entity.EzyAbstractSession;
 import com.tvd12.ezyfoxserver.entity.EzySession;
 import com.tvd12.ezyfoxserver.entity.EzyUser;
 import com.tvd12.ezyfoxserver.event.EzyEvent;
@@ -31,6 +33,7 @@ import com.tvd12.ezyfoxserver.statistics.EzyStatistics;
 import com.tvd12.ezyfoxserver.wrapper.EzySessionManager;
 import com.tvd12.ezyfoxserver.wrapper.EzyZoneUserManager;
 import com.tvd12.ezyfoxserver.wrapper.impl.EzyZoneUserManagerImpl;
+import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.reflect.MethodInvoker;
 import org.testng.annotations.Test;
 
@@ -195,6 +198,7 @@ public class EzyLoginControllerTest extends EzyBaseControllerTest {
         request.deserializeParams(data);
         request.setSession(session);
         controller.handle(ctx, request);
+        request.setSession(newSession());
         controller.handle(ctx, request);
     }
 
@@ -217,7 +221,43 @@ public class EzyLoginControllerTest extends EzyBaseControllerTest {
         request.deserializeParams(data);
         request.setSession(session);
         controller.handle(ctx, request);
+        request.setSession(newSession());
         controller.handle(ctx, request);
+    }
+
+    @Test
+    public void alreadyLoginTest() {
+        // given
+        EzySimpleServerContext ctx = (EzySimpleServerContext) newServerContext();
+        EzySimpleServer server = (EzySimpleServer) ctx.getServer();
+        server.setResponseApi(mock(EzyResponseApi.class));
+        EzySession session = newSession();
+        session.setToken("abcdef");
+        EzyArray data = newLoginData();
+        data.set(1, "helloworld");
+        EzyLoginController controller = new EzyLoginController();
+        EzySimpleLoginRequest request = new EzySimpleLoginRequest();
+        request.deserializeParams(data);
+        request.setSession(session);
+        controller.handle(ctx, request);
+
+        data.set(1, "helloworld2");
+        request.deserializeParams(data);
+
+        // when
+        Throwable e = Asserts.assertThrows(() -> controller.handle(ctx, request));
+
+        // then
+        Asserts.assertEqualsType(e, EzyLoginErrorException.class);
+        Asserts.assertEquals(
+            ((EzyLoginErrorException) e).getError(),
+            EzyLoginError.ALREADY_LOGIN
+        );
+        Asserts.assertEquals(((EzyAbstractSession) session).getOwnerName(), "helloworld");
+        EzyZoneUserManager userManager = ctx.getZoneContext("example")
+            .getZone()
+            .getUserManager();
+        Asserts.assertFalse(userManager.containsUser("helloworld2"));
     }
 
     @Test
@@ -288,6 +328,7 @@ public class EzyLoginControllerTest extends EzyBaseControllerTest {
 
         data.set(1, "test1");
         request.deserializeParams(data);
+        request.setSession(newSession());
         controller.handle(ctx, request);
     }
 

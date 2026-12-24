@@ -92,6 +92,7 @@ public class EzyNioSocketAcceptor
             doAcceptConnection(clientChannel);
         } catch (Throwable e) {
             logger.info("can't accept connection: {}", clientChannel, e);
+            processWithLogException(clientChannel::close);
         }
     }
 

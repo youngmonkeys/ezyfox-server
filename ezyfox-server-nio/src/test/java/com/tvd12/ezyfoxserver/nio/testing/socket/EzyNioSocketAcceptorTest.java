@@ -9,6 +9,7 @@ import com.tvd12.ezyfoxserver.codec.EzyCodecFactory;
 import com.tvd12.ezyfoxserver.constant.EzyCommand;
 import com.tvd12.ezyfoxserver.constant.EzyConnectionType;
 import com.tvd12.ezyfoxserver.context.EzySimpleServerContext;
+import com.tvd12.ezyfoxserver.exception.EzyMaxSessionException;
 import com.tvd12.ezyfoxserver.nio.builder.impl.EzyHandlerGroupBuilderFactoryImpl;
 import com.tvd12.ezyfoxserver.nio.entity.EzyNioSession;
 import com.tvd12.ezyfoxserver.nio.factory.EzyHandlerGroupBuilderFactory;
@@ -128,6 +129,43 @@ public class EzyNioSocketAcceptorTest extends BaseTest {
         assert acceptableConnections.size() == 1;
         acceptor.handleAcceptableConnections();
         assert acceptableConnections.size() == 0;
+        assert !channel1.isOpen();
+    }
+
+    @Test
+    public void acceptConnectionMaxSessionsCloseChannelTest() throws Exception {
+        // given
+        EzyHandlerGroupManager handlerGroupManager = mock(EzyHandlerGroupManager.class);
+        when(handlerGroupManager.newHandlerGroup(any(), any()))
+            .thenThrow(new EzyMaxSessionException(1, 1));
+
+        Selector ownSelector = spy(ExSelector.class);
+        SelectionKey selectionKey1 = spy(ExSelectionKey.class);
+        when(ownSelector.selectedKeys()).thenReturn(Sets.newHashSet(selectionKey1));
+        when(selectionKey1.isValid()).thenReturn(true);
+        when(selectionKey1.readyOps()).thenReturn(SelectionKey.OP_ACCEPT);
+        ExServerSocketChannel serverChannel1 = spy(ExServerSocketChannel.class);
+        when(selectionKey1.channel()).thenReturn(serverChannel1);
+        SocketChannel channel1 = spy(ExSocketChannel.class);
+        when(serverChannel1.accept()).thenReturn(channel1);
+        when(channel1.socket()).thenReturn(new Socket());
+
+        Selector readSelector = spy(ExSelector.class);
+        SelectionKey readSelectionKey = spy(ExSelectionKey.class);
+        when(channel1.register(readSelector, SelectionKey.OP_READ)).thenReturn(readSelectionKey);
+
+        EzyNioSocketAcceptor acceptor = new EzyNioSocketAcceptor();
+        acceptor.setHandlerGroupManager(handlerGroupManager);
+        acceptor.setOwnSelector(ownSelector);
+        acceptor.setReadSelector(readSelector);
+        acceptor.handleEvent();
+
+        // when
+        acceptor.handleAcceptableConnections();
+
+        // then
+        assert !channel1.isOpen();
+        verify(handlerGroupManager, times(1)).newHandlerGroup(any(), any());
     }
 
 

@@ -136,7 +136,7 @@ public class EzyNioSocketAcceptorTest extends BaseTest {
     public void acceptConnectionMaxSessionsCloseChannelTest() throws Exception {
         // given
         EzyHandlerGroupManager handlerGroupManager = mock(EzyHandlerGroupManager.class);
-        when(handlerGroupManager.newHandlerGroup(any(), any()))
+        when(handlerGroupManager.newHandlerGroup(any(EzyChannel.class), any(EzyConnectionType.class)))
             .thenThrow(new EzyMaxSessionException(1, 1));
 
         Selector ownSelector = spy(ExSelector.class);
@@ -152,6 +152,7 @@ public class EzyNioSocketAcceptorTest extends BaseTest {
 
         Selector readSelector = spy(ExSelector.class);
         SelectionKey readSelectionKey = spy(ExSelectionKey.class);
+        channel1.configureBlocking(false);
         when(channel1.register(readSelector, SelectionKey.OP_READ)).thenReturn(readSelectionKey);
 
         EzyNioSocketAcceptor acceptor = new EzyNioSocketAcceptor();
@@ -165,7 +166,7 @@ public class EzyNioSocketAcceptorTest extends BaseTest {
 
         // then
         assert !channel1.isOpen();
-        verify(handlerGroupManager, times(1)).newHandlerGroup(any(), any());
+        verify(handlerGroupManager, times(1)).newHandlerGroup(any(EzyChannel.class), any(EzyConnectionType.class));
     }
 
 

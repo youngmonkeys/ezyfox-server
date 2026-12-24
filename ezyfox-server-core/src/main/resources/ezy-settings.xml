@@ -73,6 +73,7 @@
         <writer-thread-pool-size>8</writer-thread-pool-size>
         <management-enable>true</management-enable>
         <compression-enable>true</compression-enable>
+        <allowed-origins></allowed-origins>
         <ssl-active>false</ssl-active>
         <ssl-config>
             <file>ssl-config.properties</file>

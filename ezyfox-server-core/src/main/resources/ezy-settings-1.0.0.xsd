@@ -130,7 +130,14 @@
             <xs:element name="writer-thread-pool-size" type="xs:integer" maxOccurs="1" minOccurs="0"/>
             <xs:element name="management-enable" type="xs:boolean" maxOccurs="1" minOccurs="0"/>
             <xs:element name="compression-enable" type="xs:boolean" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="allowed-origins" type="allowed-origins-type" maxOccurs="1" minOccurs="0"/>
         </xs:all>
+    </xs:complexType>
+
+    <xs:complexType name="allowed-origins-type">
+        <xs:sequence>
+            <xs:element name="origin" type="xs:string" maxOccurs="unbounded" minOccurs="0"/>
+        </xs:sequence>
     </xs:complexType>
 
     <xs:simpleType name="ssl-type-type">

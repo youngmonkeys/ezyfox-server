@@ -1,5 +1,7 @@
 package com.tvd12.ezyfoxserver.setting;
 
+import java.util.Set;
+
 public interface EzyWebSocketSetting extends EzyBaseSocketSetting {
 
     int getSslPort();
@@ -17,4 +19,6 @@ public interface EzyWebSocketSetting extends EzyBaseSocketSetting {
     boolean isManagementEnable();
 
     boolean isCompressionEnable();
+
+    Set<String> getAllowedOrigins();
 }

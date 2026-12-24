@@ -77,6 +77,7 @@ public class EzyIpConnectionLimitSettingTest {
             new HashSet<>(Arrays.asList("127.0.0.1", "0:0:0:0:0:0:0:1"))
         );
         Asserts.assertEquals(settings.getQueueCapacity().getStatistics(), 100000);
+        Asserts.assertTrue(settings.getWebsocket().getAllowedOrigins().isEmpty());
         Asserts.assertEquals(settings.getQueueCapacity().getSocketDataReceiver(), 10000);
         Asserts.assertEquals(settings.getQueueCapacity().getUdpDataHandler(), 10000);
     }

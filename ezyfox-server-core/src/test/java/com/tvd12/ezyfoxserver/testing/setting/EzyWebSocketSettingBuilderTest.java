@@ -5,6 +5,10 @@ import com.tvd12.ezyfoxserver.setting.EzyWebSocketSettingBuilder;
 import com.tvd12.test.assertion.Asserts;
 import org.testng.annotations.Test;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
 public class EzyWebSocketSettingBuilderTest {
 
     @Test
@@ -53,5 +57,25 @@ public class EzyWebSocketSettingBuilderTest {
             disabledSetting.toMap().get("compressionEnable"),
             false
         );
+    }
+
+    @Test
+    public void testAllowedOrigins() {
+        // given
+        EzyWebSocketSettingBuilder builder = new EzyWebSocketSettingBuilder()
+            .allowedOrigin("https://a.example.com")
+            .allowedOrigins(Arrays.asList("https://b.example.com", "https://c.example.com"));
+
+        // when
+        EzySimpleWebSocketSetting setting = builder.build();
+        EzySimpleWebSocketSetting defaultSetting = new EzyWebSocketSettingBuilder().build();
+
+        // then
+        Set<String> expected = new HashSet<>(
+            Arrays.asList("https://a.example.com", "https://b.example.com", "https://c.example.com")
+        );
+        Asserts.assertEquals(setting.getAllowedOrigins(), expected);
+        Asserts.assertEquals(setting.toMap().get("allowedOrigins"), expected);
+        Asserts.assertTrue(defaultSetting.getAllowedOrigins().isEmpty());
     }
 }

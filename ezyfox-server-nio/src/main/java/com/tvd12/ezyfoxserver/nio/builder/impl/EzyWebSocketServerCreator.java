@@ -2,10 +2,12 @@ package com.tvd12.ezyfoxserver.nio.builder.impl;
 
 import com.tvd12.ezyfoxserver.nio.socket.EzySocketDataReceiver;
 import com.tvd12.ezyfoxserver.nio.websocket.EzyWsHandler;
+import com.tvd12.ezyfoxserver.nio.websocket.EzyWsOriginValidator;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyNioSessionManager;
 import com.tvd12.ezyfoxserver.setting.EzySessionManagementSetting;
 import com.tvd12.ezyfoxserver.setting.EzyWebSocketSetting;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
@@ -18,6 +20,7 @@ import org.eclipse.jetty.websocket.api.extensions.ExtensionFactory;
 import org.eclipse.jetty.websocket.server.WebSocketHandler;
 import org.eclipse.jetty.websocket.servlet.WebSocketCreator;
 import org.eclipse.jetty.websocket.servlet.WebSocketServletFactory;
+import org.slf4j.LoggerFactory;
 
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -32,6 +35,8 @@ public class EzyWebSocketServerCreator {
     protected EzyNioSessionManager sessionManager;
     protected EzyHandlerGroupManager handlerGroupManager;
     protected EzySessionManagementSetting sessionManagementSetting;
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(LoggerFactory.getLogger(getClass()));
 
     private static final String[] COMPRESSION_EXTENSION_NAMES = {
         "permessage-deflate",
@@ -125,7 +130,29 @@ public class EzyWebSocketServerCreator {
     }
 
     private WebSocketCreator newWebSocketCreator(EzyWsHandler handler) {
-        return (request, response) -> handler;
+        EzyWsOriginValidator originValidator =
+            new EzyWsOriginValidator(setting.getAllowedOrigins());
+        return (request, response) -> {
+            String origin = request.getOrigin();
+            if (originValidator.isAllowed(origin)) {
+                return handler;
+            }
+            throttledLogger.info(
+                "reject websocket origin: {}, remote: {}",
+                origin,
+                request.getRemoteAddress()
+            );
+            try {
+                response.sendForbidden("origin not allowed");
+            } catch (IOException e) {
+                throttledLogger.infoWithoutStackTrace(
+                    "send forbidden to websocket origin: {} error",
+                    origin,
+                    e
+                );
+            }
+            return null;
+        };
     }
 
     private WebSocketHandler newWebSocketHandler(EzyWsHandler handler) {

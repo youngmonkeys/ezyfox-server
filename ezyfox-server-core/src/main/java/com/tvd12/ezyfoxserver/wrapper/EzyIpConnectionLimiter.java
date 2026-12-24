@@ -93,10 +93,10 @@ public class EzyIpConnectionLimiter {
     }
 
     private void cleanUpIfNeeded(long now) {
-        long lastTime = lastCleanUpTime.get();
-        if (now - lastTime < WINDOW_TIME
-            || !lastCleanUpTime.compareAndSet(lastTime, now)
-        ) {
+        long lastTime = lastCleanUpTime.getAndUpdate(
+            time -> now - time >= WINDOW_TIME ? now : time
+        );
+        if (now - lastTime < WINDOW_TIME) {
             return;
         }
         for (String ip : counters.keySet()) {

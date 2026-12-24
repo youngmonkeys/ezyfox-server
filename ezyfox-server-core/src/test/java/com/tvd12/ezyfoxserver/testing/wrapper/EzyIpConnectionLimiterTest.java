@@ -1,6 +1,7 @@
 package com.tvd12.ezyfoxserver.testing.wrapper;
 
 import com.tvd12.ezyfoxserver.setting.EzyIpConnectionLimitSettingBuilder;
+import com.tvd12.ezyfoxserver.setting.EzySimpleIpConnectionLimitSetting;
 import com.tvd12.ezyfoxserver.wrapper.EzyIpConnectionLimiter;
 import com.tvd12.test.assertion.Asserts;
 import org.testng.annotations.Test;
@@ -176,5 +177,78 @@ public class EzyIpConnectionLimiterTest {
         Asserts.assertEquals(EzyIpConnectionLimiter.getIp(unresolvedAddress), "example.com");
         Asserts.assertNull(EzyIpConnectionLimiter.getIp(null));
         Asserts.assertNull(EzyIpConnectionLimiter.getIp(mock(SocketAddress.class)));
+    }
+
+    @Test
+    public void nullIgnoredIpsTest() {
+        // given
+        EzySimpleIpConnectionLimitSetting setting = new EzyIpConnectionLimitSettingBuilder()
+            .enable(true)
+            .build();
+        setting.setIgnoredIps(null);
+
+        // when
+        EzyIpConnectionLimiter sut = new EzyIpConnectionLimiter(setting);
+
+        // then
+        Asserts.assertTrue(sut.isLimited(IP));
+    }
+
+    @Test
+    public void releaseNotLimitedIpTest() {
+        // given
+        EzyIpConnectionLimiter sut = new EzyIpConnectionLimiter(
+            new EzyIpConnectionLimitSettingBuilder()
+                .enable(true)
+                .ignoredIp(IP)
+                .build()
+        );
+
+        // when
+        sut.release(IP);
+        sut.release(null);
+
+        // then
+        Asserts.assertEquals(sut.getTrackedIpCount(), 0);
+    }
+
+    @Test
+    public void releaseWithoutConnectionTest() {
+        // given
+        EzyIpConnectionLimiter sut = new EzyIpConnectionLimiter(
+            new EzyIpConnectionLimitSettingBuilder()
+                .enable(true)
+                .maxConnections(1)
+                .build()
+        );
+        sut.tryAcquire(IP);
+        sut.release(IP);
+
+        // when
+        sut.release(IP);
+
+        // then
+        Asserts.assertEquals(sut.getConnectionCount(IP), 0);
+        Asserts.assertEquals(sut.getTrackedIpCount(), 1);
+    }
+
+    @Test
+    public void cleanUpKeepActiveIpTest() throws Exception {
+        // given
+        EzyIpConnectionLimiter sut = new EzyIpConnectionLimiter(
+            new EzyIpConnectionLimitSettingBuilder()
+                .enable(true)
+                .maxConnections(1)
+                .build()
+        );
+        sut.tryAcquire(IP);
+        Thread.sleep(1100);
+
+        // when
+        sut.tryAcquire("10.0.0.2");
+
+        // then
+        Asserts.assertEquals(sut.getTrackedIpCount(), 2);
+        Asserts.assertEquals(sut.getConnectionCount(IP), 1);
     }
 }

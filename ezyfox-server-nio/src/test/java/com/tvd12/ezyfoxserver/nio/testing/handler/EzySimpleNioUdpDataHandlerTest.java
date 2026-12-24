@@ -493,6 +493,26 @@ public class EzySimpleNioUdpDataHandlerTest {
     }
 
     @Test
+    public void handleReceivedUdpPacketErrorTest() {
+        // given
+        EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);
+
+        EzyUdpReceivedPacket packet = mock(EzyUdpReceivedPacket.class);
+        when(packet.getBytes()).thenThrow(new IllegalStateException("test"));
+
+        // when
+        MethodInvoker.create()
+            .object(sut)
+            .method("handleReceivedUdpPacket")
+            .param(EzyUdpReceivedPacket.class, packet)
+            .call();
+
+        // then
+        verify(packet, times(1)).getBytes();
+        sut.destroy();
+    }
+
+    @Test
     public void handleReceivedUdpPacketInvalidMessageTest() {
         // given
         EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);

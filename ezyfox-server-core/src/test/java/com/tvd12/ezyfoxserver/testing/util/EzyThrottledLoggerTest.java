@@ -118,4 +118,15 @@ public class EzyThrottledLoggerTest {
 
         verify(logger, never()).info(anyString(), any(Object[].class));
     }
+
+    @Test
+    public void infoWithoutStackTraceNullArgsTest() {
+        Logger logger = mock(Logger.class);
+        when(logger.isInfoEnabled()).thenReturn(true);
+        EzyThrottledLogger instance = new EzyThrottledLogger(logger);
+
+        instance.infoWithoutStackTrace("null args", (Object[]) null);
+
+        verify(logger, times(1)).info("null args", (Object[]) null);
+    }
 }

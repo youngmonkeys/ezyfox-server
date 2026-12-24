@@ -304,6 +304,7 @@ public class EzyNioServerBootstrapBuilderImplTest extends BaseTest {
         verify(websocketSetting, times(1)).getMaxHandlerThreadPoolSize();
         verify(websocketSetting, times(1)).getWriterThreadPoolSize();
         verify(websocketSetting, times(1)).isCompressionEnable();
+        verify(websocketSetting, times(1)).getAllowedOrigins();
         verifyNoMoreInteractions(websocketSetting);
     }
 

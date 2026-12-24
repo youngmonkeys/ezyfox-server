@@ -48,6 +48,11 @@ public class EzyAbstractServerBootstrapBuilderTest extends BaseCoreTest {
             .object(builder)
             .method("getWebsocketSetting")
             .invoke();
+
+        MethodInvoker.create()
+            .object(builder)
+            .method("getQueueCapacitySetting")
+            .invoke();
     }
 
     @Test

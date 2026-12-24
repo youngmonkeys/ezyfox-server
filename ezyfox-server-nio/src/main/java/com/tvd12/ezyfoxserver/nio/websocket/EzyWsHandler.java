@@ -12,6 +12,7 @@ import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyNioSessionManager;
 import com.tvd12.ezyfoxserver.setting.EzySessionManagementSetting;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.api.annotations.*;
@@ -28,6 +29,8 @@ public class EzyWsHandler extends EzyLoggable {
     private final EzyNioSessionManager sessionManager;
     private final EzyHandlerGroupManager handlerGroupManager;
     private final EzySessionManagementSetting sessionManagementSetting;
+    private final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
 
     private static final Set<Integer> IGNORE_STATUS_CODES = Sets.newHashSet(
         CLOSE_BY_SERVER.getCode()
@@ -89,7 +92,7 @@ public class EzyWsHandler extends EzyLoggable {
         try {
             handlerGroupManager.newHandlerGroup(channel, EzyConnectionType.WEBSOCKET);
         } catch (EzyMaxIpConnectionsException | EzyMaxSessionException e) {
-            logger.debug(
+            throttledLogger.info(
                 "reject session: {}, reason: {}",
                 session.getRemoteAddress(),
                 e.getMessage()

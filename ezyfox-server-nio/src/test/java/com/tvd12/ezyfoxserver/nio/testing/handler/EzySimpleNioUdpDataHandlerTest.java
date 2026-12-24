@@ -229,7 +229,76 @@ public class EzySimpleNioUdpDataHandlerTest {
         verify(message, times(1)).getContent();
         verify(sessionManager, times(1)).getSession(sessionId);
         verify(session, times(1)).getToken();
-        verify(responseApi, times(1)).response(any());
+        verify(responseApi, never()).response(any());
+        verify(session, never()).getUdpClientAddress();
+        sut.destroy();
+    }
+
+    @SuppressWarnings("rawtypes")
+    @Test
+    public void handleUdpHandshakeContentShorterThanTokenSize() throws Exception {
+        // given
+        EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);
+        EzyMessage message = mock(EzyMessage.class);
+        ByteBuffer buffer = ByteBuffer.allocate(8 + 2 + 3);
+        buffer.putLong(12345L);
+        buffer.putShort((short) 100);
+        buffer.put(new byte[] {1, 2, 3});
+        buffer.flip();
+        when(message.getContent()).thenReturn(EzyByteBuffers.getRemainingBytes(buffer));
+
+        EzySessionManager sessionManager = mock(EzySessionManager.class);
+        sut.setSessionManager(sessionManager);
+
+        // when
+        MethodInvoker.create()
+            .object(sut)
+            .method("handleUdpHandshake")
+            .param(DatagramChannel.class, mock(DatagramChannel.class))
+            .param(InetSocketAddress.class, new InetSocketAddress(3005))
+            .param(EzyMessage.class, message)
+            .call();
+
+        // then
+        verify(message, times(1)).getContent();
+        verify(sessionManager, never()).getSession(anyLong());
+        sut.destroy();
+    }
+
+    @SuppressWarnings("rawtypes")
+    @Test
+    public void handleUdpHandshakeSessionTokenIsNull() throws Exception {
+        // given
+        EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);
+        EzyMessage message = mock(EzyMessage.class);
+        String token = RandomUtil.randomAlphabetString(8);
+        ByteBuffer buffer = ByteBuffer.allocate(8 + 2 + token.length());
+        buffer.putLong(12345L);
+        buffer.putShort((short) token.length());
+        buffer.put(token.getBytes());
+        buffer.flip();
+        when(message.getContent()).thenReturn(EzyByteBuffers.getRemainingBytes(buffer));
+
+        EzySessionManager sessionManager = mock(EzySessionManager.class);
+        sut.setSessionManager(sessionManager);
+        EzySession session = mock(EzySession.class);
+        when(sessionManager.getSession(12345L)).thenReturn(session);
+
+        EzyResponseApi responseApi = mock(EzyResponseApi.class);
+        sut.setResponseApi(responseApi);
+
+        // when
+        MethodInvoker.create()
+            .object(sut)
+            .method("handleUdpHandshake")
+            .param(DatagramChannel.class, mock(DatagramChannel.class))
+            .param(InetSocketAddress.class, new InetSocketAddress(3005))
+            .param(EzyMessage.class, message)
+            .call();
+
+        // then
+        verify(session, times(1)).getToken();
+        verify(responseApi, never()).response(any());
         sut.destroy();
     }
 

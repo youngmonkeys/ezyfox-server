@@ -34,7 +34,7 @@ public class EzySecureSocketDataReceiver extends EzySocketDataReceiver {
                     secureChannel.handshake();
                     pendingBytes = readPendingBytes(secureChannel);
                 } catch (Throwable e) {
-                    logger.info("handshake failed on channel: {}", channel, e);
+                    throttledLogger.infoWithoutStackTrace("handshake failed on channel: {}", channel, e);
                     handlerGroup.enqueueDisconnection(
                         EzyDisconnectReason.SSH_HANDSHAKE_FAILED
                     );

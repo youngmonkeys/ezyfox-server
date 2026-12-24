@@ -42,10 +42,10 @@ public class EzyNioSecureSocketChannel
     private int sslMaxNetBufferSize;
     private ByteBuffer peerAppData;
     private ByteBuffer peerNetData;
-    private long handshakeEndTime;
     private final EzySslContextProxy sslContextProxy;
     private final int sslHandshakeTimeout;
     private final int sslMaxAppBufferSize;
+    private final long handshakeEndTime;
     @Getter
     private final Object packingLock = new Object();
     private final AtomicBoolean handshakeComplete = new AtomicBoolean();
@@ -63,10 +63,16 @@ public class EzyNioSecureSocketChannel
         this.sslHandshakeTimeout = sslHandshakeTimeout;
         this.sslMaxAppBufferSize = maxRequestSize * 2;
         this.sslContextProxy = sslContextProxy;
+        this.handshakeEndTime = System.currentTimeMillis() + sslHandshakeTimeout;
     }
 
     public boolean isHandshakeComplete() {
         return handshakeComplete.get();
+    }
+
+    public boolean isHandshakeTimeout() {
+        return !handshakeComplete.get()
+            && System.currentTimeMillis() > handshakeEndTime;
     }
 
     @SuppressWarnings("MethodLength")
@@ -241,7 +247,6 @@ public class EzyNioSecureSocketChannel
         outboundNetBuffer = ByteBuffer.allocate(netBufferSize);
         peerAppData = ByteBuffer.allocate(appBufferSize);
         peerNetData = ByteBuffer.allocate(netBufferSize);
-        handshakeEndTime = System.currentTimeMillis() + sslHandshakeTimeout;
     }
 
     /**

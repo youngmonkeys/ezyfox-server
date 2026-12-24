@@ -13,6 +13,7 @@ import com.tvd12.ezyfoxserver.nio.websocket.EzyWsHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
 import com.tvd12.ezyfoxserver.setting.EzySimpleQueueCapacitySetting;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import org.eclipse.jetty.websocket.api.Session;
 
 import java.nio.ByteBuffer;
@@ -36,6 +37,8 @@ public class EzySocketDataReceiver
     protected final EzyHandlerGroupManager handlerGroupManager;
     protected final Set<SocketChannel> pendingTcpChannels =
         ConcurrentHashMap.newKeySet();
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
 
     public static final int DEFAULT_QUEUE_CAPACITY =
         EzySimpleQueueCapacitySetting.DEFAULT_SOCKET_DATA_RECEIVER;
@@ -86,7 +89,7 @@ public class EzySocketDataReceiver
             executorService.execute(() -> doTcpReceive(channel, buffer));
         } catch (RejectedExecutionException e) {
             pendingTcpChannels.remove(channel);
-            logger.debug("tcp receiving queue is full, retry later (channel: {})", channel);
+            throttledLogger.info("tcp receiving queue is full, retry later (channel: {})", channel);
         }
     }
 
@@ -94,7 +97,7 @@ public class EzySocketDataReceiver
         try {
             tcpReadBytes(channel, buffer);
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at tcp-data-reader (channel: {})",
                 channel,
                 e
@@ -178,7 +181,7 @@ public class EzySocketDataReceiver
                 handlerGroup.fireMessageReceived(message);
             }
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at udp-message-received (channel: {})",
                 channel,
                 e
@@ -204,7 +207,7 @@ public class EzySocketDataReceiver
                 handlerGroup.fireBytesReceived(message);
             }
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at ws-message-received (session: {})",
                 session,
                 e
@@ -219,7 +222,7 @@ public class EzySocketDataReceiver
                 handlerGroup.fireBytesReceived(payload, offset, len);
             }
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at ws-message-received (session: {})",
                 session,
                 e
@@ -246,7 +249,7 @@ public class EzySocketDataReceiver
         try {
             executorService.execute(task);
         } catch (RejectedExecutionException e) {
-            logger.debug("receiving queue is full, drop incoming data");
+            throttledLogger.info("receiving queue is full, drop incoming data");
         }
     }
 

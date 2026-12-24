@@ -107,6 +107,24 @@ public class EzyNioSecureSocketChannelResumeHandshakeTest {
     }
 
     @Test
+    public void isHandshakeTimeoutTest() throws Exception {
+        // given
+        EzyNioSecureSocketChannel sut = newSecureChannel(mockSslEngine(), 100);
+
+        // when
+        boolean beforeTimeout = sut.isHandshakeTimeout();
+        Thread.sleep(150);
+        boolean afterTimeout = sut.isHandshakeTimeout();
+        ((AtomicBoolean) FieldUtil.getFieldValue(sut, "handshakeComplete")).set(true);
+        boolean afterComplete = sut.isHandshakeTimeout();
+
+        // then
+        Asserts.assertFalse(beforeTimeout);
+        Asserts.assertTrue(afterTimeout);
+        Asserts.assertFalse(afterComplete);
+    }
+
+    @Test
     public void handshakeResumeAfterTimeoutTest() throws Exception {
         // given
         SSLEngine sslEngine = mockSslEngine();

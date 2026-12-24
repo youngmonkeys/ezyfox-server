@@ -4,6 +4,7 @@ import com.tvd12.ezyfoxserver.nio.handler.EzyNioUdpDataHandler;
 import com.tvd12.ezyfoxserver.socket.EzySimpleUdpReceivedPacket;
 import com.tvd12.ezyfoxserver.socket.EzySocketAbstractEventHandler;
 import com.tvd12.ezyfoxserver.socket.EzyUdpReceivedPacket;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import lombok.Setter;
 
 import java.io.IOException;
@@ -22,6 +23,8 @@ public class EzyNioUdpReader extends EzySocketAbstractEventHandler {
     protected Selector ownSelector;
     @Setter
     protected EzyNioUdpDataHandler udpDataHandler;
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
 
     public EzyNioUdpReader(int maxBufferSize) {
         this.buffer = ByteBuffer.allocateDirect(maxBufferSize);
@@ -37,7 +40,7 @@ public class EzyNioUdpReader extends EzySocketAbstractEventHandler {
         try {
             processReadyKeys();
         } catch (Throwable e) {
-            logger.info("I/O error at udp socket-reader: {}({})", e.getClass().getName(), e.getMessage());
+            throttledLogger.info("I/O error at udp socket-reader: {}({})", e.getClass().getName(), e.getMessage());
         }
     }
 
@@ -81,7 +84,7 @@ public class EzyNioUdpReader extends EzySocketAbstractEventHandler {
         buffer.clear();
         InetSocketAddress address = (InetSocketAddress) channel.receive(buffer);
         if (address == null) {
-            logger.info("has no data in udp channel: {}", channel);
+            throttledLogger.info("has no data in udp channel: {}", channel);
             return;
         }
         int byteCount = buffer.position();

@@ -1,6 +1,7 @@
 package com.tvd12.ezyfoxserver.nio.socket;
 
 import com.tvd12.ezyfoxserver.socket.EzySocketAbstractEventHandler;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import lombok.Setter;
 
 import java.nio.channels.SelectionKey;
@@ -19,6 +20,8 @@ public class EzyNioSocketReader extends EzySocketAbstractEventHandler {
     protected EzySocketDataReceiver socketDataReceiver;
     @Setter
     protected EzyNioAcceptableConnectionsHandler acceptableConnectionsHandler;
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
 
     @Override
     public void destroy() {
@@ -35,7 +38,7 @@ public class EzyNioSocketReader extends EzySocketAbstractEventHandler {
             }
             Thread.sleep(3L);
         } catch (Throwable e) {
-            logger.info("I/O error at socket-reader", e);
+            throttledLogger.info("I/O error at socket-reader", e);
         }
     }
 
@@ -49,7 +52,7 @@ public class EzyNioSocketReader extends EzySocketAbstractEventHandler {
                 try {
                     processReadyKey(key);
                 } catch (Throwable e) {
-                    logger.info("process ready key: {} error", key, e);
+                    throttledLogger.info("process ready key: {} error", key, e);
                 }
             }
         }

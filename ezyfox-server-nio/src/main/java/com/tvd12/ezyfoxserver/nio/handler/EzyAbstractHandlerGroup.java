@@ -16,11 +16,14 @@ import com.tvd12.ezyfoxserver.nio.entity.EzyNioSession;
 import com.tvd12.ezyfoxserver.socket.*;
 import com.tvd12.ezyfoxserver.statistics.EzyNetworkStats;
 import com.tvd12.ezyfoxserver.statistics.EzySessionStats;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import lombok.Getter;
 
 import java.net.SocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.DatagramChannel;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -51,6 +54,9 @@ public abstract class EzyAbstractHandlerGroup<D extends EzyDestroyable>
     protected final EzySessionTicketsQueue sessionTicketsQueue;
     protected final EzySocketDisconnectionQueue disconnectionQueue;
     protected final EzySessionTicketsRequestQueues sessionTicketsRequestQueues;
+
+    protected static final EzyThrottledLogger THROTTLED_LOGGER =
+        new EzyThrottledLogger(LoggerFactory.getLogger(EzyAbstractHandlerGroup.class));
 
     public EzyAbstractHandlerGroup(Builder builder) {
         this.session = builder.session;
@@ -149,7 +155,7 @@ public abstract class EzyAbstractHandlerGroup<D extends EzyDestroyable>
             handler.processMaxRequestPerSecond();
             networkStats.addDroppedInPackets(1);
             networkStats.addDroppedInBytes(dataSize);
-            logger.debug("request queue of session: {} is full, drop incoming request", session);
+            THROTTLED_LOGGER.info("request queue of session: {} is full, drop incoming request", session);
             return;
         }
         if (!session.isActivated()) {
@@ -161,7 +167,7 @@ public abstract class EzyAbstractHandlerGroup<D extends EzyDestroyable>
         if (!success) {
             networkStats.addDroppedInPackets(1);
             networkStats.addDroppedInBytes(dataSize);
-            logger.info("request queue is full, drop incoming request");
+            THROTTLED_LOGGER.info("request queue is full, drop incoming request");
         }
     }
 
@@ -182,7 +188,7 @@ public abstract class EzyAbstractHandlerGroup<D extends EzyDestroyable>
             int packetSize = packet.getSize();
             networkStats.addWriteErrorPackets(1);
             networkStats.addWriteErrorBytes(packetSize);
-            logger.info(
+            THROTTLED_LOGGER.infoWithoutStackTrace(
                 "can't send {} bytes to session: {}",
                 packetSize,
                 session,
@@ -247,7 +253,7 @@ public abstract class EzyAbstractHandlerGroup<D extends EzyDestroyable>
             networkStats.addReadBytes(count);
             networkStats.addReadPackets(1);
         } catch (Throwable e) {
-            logger.info("add ready bytes error", e);
+            THROTTLED_LOGGER.info("add ready bytes error", e);
         }
     }
 
@@ -257,7 +263,7 @@ public abstract class EzyAbstractHandlerGroup<D extends EzyDestroyable>
             networkStats.addWrittenBytes(count);
             networkStats.addWrittenPackets(1);
         } catch (Throwable e) {
-            logger.info("add written bytes error", e);
+            THROTTLED_LOGGER.info("add written bytes error", e);
         }
     }
 

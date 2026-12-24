@@ -10,6 +10,7 @@ import com.tvd12.ezyfoxserver.exception.EzyMaxIpConnectionsException;
 import com.tvd12.ezyfoxserver.exception.EzyMaxSessionException;
 import com.tvd12.ezyfoxserver.service.EzySessionTokenGenerator;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,8 @@ public class EzySimpleSessionManager<S extends EzySession>
         = new ConcurrentHashMap<>();
     protected final ConcurrentHashMap<Object, S> sessionsByConnection
         = new ConcurrentHashMap<>();
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
 
     protected static final AtomicInteger COUNTER
         = new AtomicInteger(0);
@@ -61,16 +64,16 @@ public class EzySimpleSessionManager<S extends EzySession>
     public void clearSession(S session) {
         if (session != null) {
             unmapSession(session);
-            logger.info(getRemoveSessionMessage(session));
+            throttledLogger.info(
+                "remove session: {}, remain sessions = {}, login sessions = {}"
+                    + ", sessions by id = {}, sessions by connection = {}",
+                session.getName(),
+                providedObjects.size(),
+                loggedInSession.size(),
+                sessionsById.size(),
+                sessionsByConnection.size()
+            );
         }
-    }
-
-    private String getRemoveSessionMessage(S session) {
-        return "remove session: " + session.getName() +
-            ", remain sessions = " + providedObjects.size() +
-            ", login sessions = " + loggedInSession.size() +
-            ", sessions by id = " + sessionsById.size() +
-            ", sessions by connection = " + sessionsByConnection.size();
     }
 
     protected void checkToRemoveSession(S session, EzyConstant reason) {
@@ -133,7 +136,7 @@ public class EzySimpleSessionManager<S extends EzySession>
         }
         ss.setChannel(channel);
         sessionsByConnection.put(channel.getConnection(), ss);
-        logger.info(
+        throttledLogger.info(
             "provide session: {}, sessions size = {}",
             ss.getName(),
             providedObjects.size()
@@ -221,7 +224,12 @@ public class EzySimpleSessionManager<S extends EzySession>
     protected void checkAndRemoveSessions(List<S> sessions) {
         List<S> idleSessions = new ArrayList<>();
         List<S> unloggedInSessions = new ArrayList<>();
+        List<S> handshakeTimeoutSessions = new ArrayList<>();
         for (S session : sessions) {
+            if (isHandshakeTimeoutSession(session)) {
+                handshakeTimeoutSessions.add(session);
+                continue;
+            }
             boolean unloggedIn = isUnloggedInSession(session);
             if (unloggedIn) {
                 unloggedInSessions.add(session);
@@ -238,6 +246,14 @@ public class EzySimpleSessionManager<S extends EzySession>
         for (S session : unloggedInSessions) {
             removeSession(session, EzyDisconnectReason.NOT_LOGGED_IN);
         }
+        for (S session : handshakeTimeoutSessions) {
+            throttledLogger.info("ssl handshake timeout, session: {}", session.getName());
+            removeSession(session, EzyDisconnectReason.SSH_HANDSHAKE_FAILED);
+        }
+    }
+
+    protected boolean isHandshakeTimeoutSession(S session) {
+        return false;
     }
 
     protected boolean isIdleSession(S session) {

@@ -9,6 +9,7 @@ import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManagerAware;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
 import com.tvd12.ezyfoxserver.socket.EzySocketAbstractEventHandler;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import lombok.Setter;
 
 import java.nio.channels.SelectionKey;
@@ -38,13 +39,15 @@ public class EzyNioSocketAcceptor
         new ArrayList<>();
     protected final List<SocketChannel> acceptableConnectionsBuffer =
         new ArrayList<>();
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
 
     @Override
     public void handleEvent() {
         try {
             processReadyKeys();
         } catch (Throwable e) {
-            logger.info("I/O error at socket-acceptor", e);
+            throttledLogger.info("I/O error at socket-acceptor", e);
         }
     }
 
@@ -93,10 +96,10 @@ public class EzyNioSocketAcceptor
         try {
             doAcceptConnection(clientChannel);
         } catch (EzyMaxIpConnectionsException | EzyMaxSessionException e) {
-            logger.debug("reject connection: {}, reason: {}", clientChannel, e.getMessage());
+            throttledLogger.info("reject connection: {}, reason: {}", clientChannel, e.getMessage());
             processWithLogException(clientChannel::close);
         } catch (Throwable e) {
-            logger.info("can't accept connection: {}", clientChannel, e);
+            throttledLogger.infoWithoutStackTrace("can't accept connection: {}", clientChannel, e);
             processWithLogException(clientChannel::close);
         }
     }

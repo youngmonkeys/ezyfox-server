@@ -32,6 +32,8 @@ public interface EzySettings extends EzyToMap {
 
     EzyQueueCapacitySetting getQueueCapacity();
 
+    EzyIpConnectionLimitSetting getIpConnectionLimit();
+
     EzySessionManagementSetting getSessionManagement();
 
     EzyZonesSetting getZones();

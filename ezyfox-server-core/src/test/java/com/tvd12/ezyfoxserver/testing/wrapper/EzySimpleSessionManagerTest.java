@@ -5,15 +5,19 @@ import com.tvd12.ezyfoxserver.constant.EzyConnectionType;
 import com.tvd12.ezyfoxserver.constant.EzyDisconnectReason;
 import com.tvd12.ezyfoxserver.delegate.EzyAbstractSessionDelegate;
 import com.tvd12.ezyfoxserver.entity.EzySession;
+import com.tvd12.ezyfoxserver.exception.EzyMaxIpConnectionsException;
 import com.tvd12.ezyfoxserver.exception.EzyMaxSessionException;
+import com.tvd12.ezyfoxserver.setting.EzyIpConnectionLimitSettingBuilder;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
 import com.tvd12.ezyfoxserver.testing.BaseCoreTest;
 import com.tvd12.ezyfoxserver.testing.MyTestSession;
 import com.tvd12.ezyfoxserver.testing.MyTestSessionManager;
+import com.tvd12.ezyfoxserver.wrapper.EzyIpConnectionLimiter;
 import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.reflect.MethodInvoker;
 import org.testng.annotations.Test;
 
+import java.net.InetSocketAddress;
 import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
@@ -169,5 +173,76 @@ public class EzySimpleSessionManagerTest extends BaseCoreTest {
 
         // then
         Asserts.assertFalse(result);
+    }
+
+    @Test
+    public void ipConnectionLimitTest() {
+        // given
+        EzyIpConnectionLimiter limiter = new EzyIpConnectionLimiter(
+            new EzyIpConnectionLimitSettingBuilder()
+                .enable(true)
+                .maxConnections(1)
+                .maxNewConnectionsPerSecond(0)
+                .build()
+        );
+        MyTestSessionManager manager = (MyTestSessionManager) MyTestSessionManager.builder()
+            .ipConnectionLimiter(limiter)
+            .build();
+        EzyChannel channel1 = newChannel("10.0.0.1");
+        EzyChannel channel2 = newChannel("10.0.0.1");
+
+        // when
+        MyTestSession session1 = manager.provideSession(channel1);
+        Throwable e = Asserts.assertThrows(() -> manager.provideSession(channel2));
+
+        // then
+        Asserts.assertEqualsType(e, EzyMaxIpConnectionsException.class);
+        Asserts.assertEquals(limiter.getConnectionCount("10.0.0.1"), 1);
+        Asserts.assertNull(manager.getSession(channel2.getConnection()));
+
+        manager.clearSession(session1);
+        Asserts.assertEquals(limiter.getConnectionCount("10.0.0.1"), 0);
+        manager.clearSession(session1);
+        Asserts.assertEquals(limiter.getConnectionCount("10.0.0.1"), 0);
+
+        MyTestSession session2 = manager.provideSession(channel2);
+        Asserts.assertEquals(manager.getSession(channel2.getConnection()), session2);
+        Asserts.assertEquals(limiter.getConnectionCount("10.0.0.1"), 1);
+        manager.destroy();
+    }
+
+    @Test
+    public void ipConnectionReleasedWhenMaxSessionsTest() {
+        // given
+        EzyIpConnectionLimiter limiter = new EzyIpConnectionLimiter(
+            new EzyIpConnectionLimitSettingBuilder()
+                .enable(true)
+                .maxNewConnectionsPerSecond(0)
+                .build()
+        );
+        MyTestSessionManager manager = (MyTestSessionManager) MyTestSessionManager.builder()
+            .maxSessions(1)
+            .ipConnectionLimiter(limiter)
+            .build();
+        manager.provideSession(newChannel("10.0.0.1"));
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            manager.provideSession(newChannel("10.0.0.2"))
+        );
+
+        // then
+        Asserts.assertEqualsType(e, EzyMaxSessionException.class);
+        Asserts.assertEquals(limiter.getConnectionCount("10.0.0.1"), 1);
+        Asserts.assertEquals(limiter.getConnectionCount("10.0.0.2"), 0);
+        manager.destroy();
+    }
+
+    private EzyChannel newChannel(String ip) {
+        EzyChannel channel = mock(EzyChannel.class);
+        when(channel.getConnection()).thenReturn(new Object());
+        when(channel.getConnectionType()).thenReturn(EzyConnectionType.SOCKET.getName());
+        when(channel.getClientAddress()).thenReturn(new InetSocketAddress(ip, 3005));
+        return channel;
     }
 }

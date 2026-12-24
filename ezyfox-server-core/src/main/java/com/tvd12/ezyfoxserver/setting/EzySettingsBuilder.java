@@ -18,6 +18,7 @@ public class EzySettingsBuilder implements EzyBuilder<EzySettings> {
     protected EzySimpleProtocolsSetting protocols = new EzySimpleProtocolsSetting();
     protected EzySimpleThreadPoolSizeSetting threadPoolSize = new EzySimpleThreadPoolSizeSetting();
     protected EzySimpleQueueCapacitySetting queueCapacity = new EzySimpleQueueCapacitySetting();
+    protected EzySimpleIpConnectionLimitSetting ipConnectionLimit = new EzySimpleIpConnectionLimitSetting();
     protected EzySimpleSessionManagementSetting sessionManagement = new EzySimpleSessionManagementSetting();
     protected EzySimpleEventControllersSetting eventControllers = new EzySimpleEventControllersSetting();
     protected EzySimpleZonesSetting zones = new EzySimpleZonesSetting();
@@ -97,6 +98,11 @@ public class EzySettingsBuilder implements EzyBuilder<EzySettings> {
         return this;
     }
 
+    public EzySettingsBuilder ipConnectionLimit(EzySimpleIpConnectionLimitSetting ipConnectionLimit) {
+        this.ipConnectionLimit = ipConnectionLimit;
+        return this;
+    }
+
     public EzySettingsBuilder sessionManagement(EzySimpleSessionManagementSetting sessionManagement) {
         this.sessionManagement = sessionManagement;
         return this;
@@ -145,6 +151,7 @@ public class EzySettingsBuilder implements EzyBuilder<EzySettings> {
         p.setProtocols(protocols);
         p.setThreadPoolSize(threadPoolSize);
         p.setQueueCapacity(queueCapacity);
+        p.setIpConnectionLimit(ipConnectionLimit);
         p.setSessionManagement(sessionManagement);
         p.setEventControllers(eventControllers);
         for (EzyZoneSetting zone : zones.getZones()) {

@@ -4,6 +4,8 @@ import com.tvd12.ezyfox.builder.EzyBuilder;
 import com.tvd12.ezyfox.collect.Sets;
 import com.tvd12.ezyfox.util.EzyLoggable;
 import com.tvd12.ezyfoxserver.constant.EzyConnectionType;
+import com.tvd12.ezyfoxserver.exception.EzyMaxIpConnectionsException;
+import com.tvd12.ezyfoxserver.exception.EzyMaxSessionException;
 import com.tvd12.ezyfoxserver.nio.entity.EzyNioSession;
 import com.tvd12.ezyfoxserver.nio.socket.EzySocketDataReceiver;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
@@ -11,6 +13,7 @@ import com.tvd12.ezyfoxserver.nio.wrapper.EzyNioSessionManager;
 import com.tvd12.ezyfoxserver.setting.EzySessionManagementSetting;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
 import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.api.annotations.*;
 
 import java.util.Set;
@@ -83,7 +86,16 @@ public class EzyWsHandler extends EzyLoggable {
         long sessionMaxIdleTime = sessionManagementSetting.getSessionMaxIdleTime();
         session.setIdleTimeout(sessionMaxIdleTime);
         EzyChannel channel = new EzyWsChannel(session);
-        handlerGroupManager.newHandlerGroup(channel, EzyConnectionType.WEBSOCKET);
+        try {
+            handlerGroupManager.newHandlerGroup(channel, EzyConnectionType.WEBSOCKET);
+        } catch (EzyMaxIpConnectionsException | EzyMaxSessionException e) {
+            logger.debug(
+                "reject session: {}, reason: {}",
+                session.getRemoteAddress(),
+                e.getMessage()
+            );
+            session.close(StatusCode.POLICY_VIOLATION, "connection limit");
+        }
     }
 
     @OnWebSocketMessage

@@ -6,6 +6,7 @@ import com.tvd12.ezyfox.util.EzyTimes;
 import com.tvd12.ezyfoxserver.constant.EzyDisconnectReason;
 import com.tvd12.ezyfoxserver.entity.EzyAbstractSession;
 import com.tvd12.ezyfoxserver.entity.EzySession;
+import com.tvd12.ezyfoxserver.exception.EzyMaxIpConnectionsException;
 import com.tvd12.ezyfoxserver.exception.EzyMaxSessionException;
 import com.tvd12.ezyfoxserver.service.EzySessionTokenGenerator;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
@@ -21,6 +22,7 @@ public class EzySimpleSessionManager<S extends EzySession>
 
     protected final int maxSessions;
     protected final EzySessionTokenGenerator tokenGenerator;
+    protected final EzyIpConnectionLimiter ipConnectionLimiter;
     protected final ConcurrentHashMap<Long, S> loggedInSession
         = new ConcurrentHashMap<>();
     protected final ConcurrentHashMap<Long, S> sessionsById
@@ -30,11 +32,14 @@ public class EzySimpleSessionManager<S extends EzySession>
 
     protected static final AtomicInteger COUNTER
         = new AtomicInteger(0);
+    protected static final String IP_CONNECTION_PROPERTY
+        = "___ip_connection___";
 
     protected EzySimpleSessionManager(Builder<S> builder) {
         super(builder);
         this.maxSessions = builder.maxSessions;
         this.tokenGenerator = builder.tokenGenerator;
+        this.ipConnectionLimiter = builder.ipConnectionLimiter;
     }
 
     @Override
@@ -83,16 +88,49 @@ public class EzySimpleSessionManager<S extends EzySession>
 
     protected void unmapSession(S session) {
         providedObjects.remove(session);
-        sessionsById.remove(session.getId());
+        boolean removed = sessionsById.remove(session.getId()) != null;
         loggedInSession.remove(session.getId());
         EzyChannel channel = session.getChannel();
         Object connection = channel.getConnection();
         sessionsByConnection.remove(connection);
+        if (removed) {
+            releaseIpConnection(session.getProperty(IP_CONNECTION_PROPERTY));
+        }
+    }
+
+    protected String acquireIpConnection(EzyChannel channel) {
+        if (ipConnectionLimiter == null) {
+            return null;
+        }
+        String ip = EzyIpConnectionLimiter.getIp(channel.getClientAddress());
+        if (!ipConnectionLimiter.isLimited(ip)) {
+            return null;
+        }
+        if (!ipConnectionLimiter.tryAcquire(ip)) {
+            throw new EzyMaxIpConnectionsException(ip);
+        }
+        return ip;
+    }
+
+    protected void releaseIpConnection(String ip) {
+        if (ipConnectionLimiter != null && ip != null) {
+            ipConnectionLimiter.release(ip);
+        }
     }
 
     @Override
     public S provideSession(EzyChannel channel) {
-        S ss = provideSession(channel.getConnectionType());
+        String ip = acquireIpConnection(channel);
+        S ss;
+        try {
+            ss = provideSession(channel.getConnectionType());
+        } catch (RuntimeException e) {
+            releaseIpConnection(ip);
+            throw e;
+        }
+        if (ip != null) {
+            ss.setProperty(IP_CONNECTION_PROPERTY, ip);
+        }
         ss.setChannel(channel);
         sessionsByConnection.put(channel.getConnection(), ss);
         logger.info(
@@ -239,6 +277,7 @@ public class EzySimpleSessionManager<S extends EzySession>
 
         protected int maxSessions = 999999;
         protected EzySessionTokenGenerator tokenGenerator;
+        protected EzyIpConnectionLimiter ipConnectionLimiter;
 
         @Override
         protected String getValidationThreadPoolName() {
@@ -252,6 +291,11 @@ public class EzySimpleSessionManager<S extends EzySession>
 
         public Builder<S> tokenGenerator(EzySessionTokenGenerator generator) {
             this.tokenGenerator = generator;
+            return this;
+        }
+
+        public Builder<S> ipConnectionLimiter(EzyIpConnectionLimiter ipConnectionLimiter) {
+            this.ipConnectionLimiter = ipConnectionLimiter;
             return this;
         }
 

@@ -1,6 +1,8 @@
 package com.tvd12.ezyfoxserver.nio.socket;
 
 import com.tvd12.ezyfoxserver.constant.EzyConnectionType;
+import com.tvd12.ezyfoxserver.exception.EzyMaxIpConnectionsException;
+import com.tvd12.ezyfoxserver.exception.EzyMaxSessionException;
 import com.tvd12.ezyfoxserver.nio.entity.EzyNioSession;
 import com.tvd12.ezyfoxserver.nio.handler.EzyNioHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
@@ -90,6 +92,9 @@ public class EzyNioSocketAcceptor
     private void acceptConnection(SocketChannel clientChannel) {
         try {
             doAcceptConnection(clientChannel);
+        } catch (EzyMaxIpConnectionsException | EzyMaxSessionException e) {
+            logger.debug("reject connection: {}, reason: {}", clientChannel, e.getMessage());
+            processWithLogException(clientChannel::close);
         } catch (Throwable e) {
             logger.info("can't accept connection: {}", clientChannel, e);
             processWithLogException(clientChannel::close);

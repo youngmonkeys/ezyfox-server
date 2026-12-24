@@ -9,6 +9,7 @@ import com.tvd12.ezyfoxserver.setting.*;
 import com.tvd12.ezyfoxserver.statistics.EzySimpleStatistics;
 import com.tvd12.ezyfoxserver.statistics.EzyStatistics;
 import com.tvd12.ezyfoxserver.wrapper.EzyEventControllers;
+import com.tvd12.ezyfoxserver.wrapper.EzyIpConnectionLimiter;
 import com.tvd12.ezyfoxserver.wrapper.EzyServerControllers;
 import com.tvd12.ezyfoxserver.wrapper.EzySessionManager;
 import com.tvd12.ezyfoxserver.wrapper.EzySimpleSessionManager;
@@ -69,7 +70,10 @@ public abstract class EzyLoader extends EzyLoggable {
             = new EzySimpleSessionTokenGenerator(settings.getNodeName());
         builder
             .tokenGenerator(tokenGenerator)
-            .maxSessions(settings.getMaxSessions());
+            .maxSessions(settings.getMaxSessions())
+            .ipConnectionLimiter(
+                new EzyIpConnectionLimiter(settings.getIpConnectionLimit())
+            );
         return builder.build();
     }
 

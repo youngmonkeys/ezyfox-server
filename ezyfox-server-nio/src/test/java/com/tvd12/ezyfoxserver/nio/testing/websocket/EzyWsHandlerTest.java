@@ -3,7 +3,9 @@ package com.tvd12.ezyfoxserver.nio.testing.websocket;
 import com.tvd12.ezyfox.concurrent.EzyExecutors;
 import com.tvd12.ezyfoxserver.EzySimpleServer;
 import com.tvd12.ezyfoxserver.codec.EzyCodecFactory;
+import com.tvd12.ezyfoxserver.constant.EzyConnectionType;
 import com.tvd12.ezyfoxserver.context.EzySimpleServerContext;
+import com.tvd12.ezyfoxserver.exception.EzyMaxIpConnectionsException;
 import com.tvd12.ezyfoxserver.nio.builder.impl.EzyHandlerGroupBuilderFactoryImpl;
 import com.tvd12.ezyfoxserver.nio.entity.EzyNioSession;
 import com.tvd12.ezyfoxserver.nio.factory.EzyHandlerGroupBuilderFactory;
@@ -23,11 +25,13 @@ import com.tvd12.ezyfoxserver.statistics.EzyStatistics;
 import com.tvd12.test.base.BaseTest;
 import com.tvd12.test.reflect.MethodInvoker;
 import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.api.StatusCode;
 import org.testng.annotations.Test;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeoutException;
 
+import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.*;
 
 public class EzyWsHandlerTest extends BaseTest {
@@ -126,5 +130,30 @@ public class EzyWsHandlerTest extends BaseTest {
         // then
         verify(sessionManager, times(1)).getSession(connection);
         verify(session, times(1)).getChannel();
+    }
+
+    @Test
+    public void onConnectRejectedByIpConnectionLimitTest() {
+        // given
+        EzyHandlerGroupManager handlerGroupManager = mock(EzyHandlerGroupManager.class);
+        when(
+            handlerGroupManager.newHandlerGroup(
+                any(EzyChannel.class),
+                any(EzyConnectionType.class)
+            )
+        ).thenThrow(new EzyMaxIpConnectionsException("127.0.0.1"));
+        EzyWsHandler handler = EzyWsHandler.builder()
+            .sessionManagementSetting(new EzySimpleSessionManagementSetting())
+            .sessionManager(mock(EzyNioSessionManager.class))
+            .handlerGroupManager(handlerGroupManager)
+            .socketDataReceiver(mock(EzySocketDataReceiver.class))
+            .build();
+        Session session = mock(Session.class);
+
+        // when
+        handler.onConnect(session);
+
+        // then
+        verify(session, times(1)).close(StatusCode.POLICY_VIOLATION, "connection limit");
     }
 }

@@ -24,6 +24,16 @@
         <udp-data-handler>10000</udp-data-handler>
     </queue-capacity>
 
+    <ip-connection-limit>
+        <enable>true</enable>
+        <max-connections>100</max-connections>
+        <max-new-connections-per-second>20</max-new-connections-per-second>
+        <ignored-ips>
+            <ip>127.0.0.1</ip>
+            <ip>0:0:0:0:0:0:0:1</ip>
+        </ignored-ips>
+    </ip-connection-limit>
+
     <streaming>
         <enable>true</enable>
     </streaming>

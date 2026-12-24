@@ -28,6 +28,10 @@ public class EzyHandshakeController
     @Override
     public void handle(EzyServerContext ctx, EzyHandShakeRequest request) {
         EzySession session = request.getSession();
+        if (!((EzyAbstractSession) session).markHandshaked()) {
+            logger.debug("session: {} has already handshaked, ignore", session);
+            return;
+        }
         EzyHandshakeParams params = request.getParams();
         EzyHandshakeEvent event = newHandshakeEvent(session, params);
         ctx.handleEvent(EzyEventType.CLIENT_HANDSHAKE, event);

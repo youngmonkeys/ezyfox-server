@@ -4,7 +4,6 @@ import com.tvd12.ezyfoxserver.nio.socket.EzyNioSecureSocketChannel;
 import com.tvd12.ezyfoxserver.ssl.EzySslContextProxy;
 import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.reflect.FieldUtil;
-import com.tvd12.test.reflect.MethodInvoker;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -19,18 +18,18 @@ import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tvd12.ezyfox.util.EzyProcessor.processWithLogException;
 import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.*;
 
-public class EzyNioSecureSocketChannelWaitForReadableTest {
+public class EzyNioSecureSocketChannelResumeHandshakeTest {
 
     private ServerSocketChannel serverChannel;
     private SocketChannel clientChannel;
     private SocketChannel acceptedChannel;
-    private EzyNioSecureSocketChannel instance;
 
     @BeforeMethod
     public void setup() throws IOException {
@@ -40,12 +39,7 @@ public class EzyNioSecureSocketChannelWaitForReadableTest {
             new InetSocketAddress("127.0.0.1", serverChannel.socket().getLocalPort())
         );
         acceptedChannel = serverChannel.accept();
-        instance = new EzyNioSecureSocketChannel(
-            acceptedChannel,
-            new EzySslContextProxy(() -> null),
-            1000,
-            128
-        );
+        acceptedChannel.configureBlocking(false);
     }
 
     @AfterMethod
@@ -56,77 +50,20 @@ public class EzyNioSecureSocketChannelWaitForReadableTest {
     }
 
     @Test
-    public void waitUntilDataArrivedTest() throws Exception {
-        acceptedChannel.configureBlocking(false);
-        Thread writer = new Thread(() -> processWithLogException(() -> {
-            Thread.sleep(100);
-            clientChannel.write(ByteBuffer.wrap(new byte[] {1, 2, 3}));
-        }));
-        writer.start();
-
-        long startTime = System.currentTimeMillis();
-        waitForReadable(startTime + 5000);
-        long elapsedTime = System.currentTimeMillis() - startTime;
-        writer.join();
-
-        Asserts.assertTrue(elapsedTime >= 50);
-        Asserts.assertTrue(elapsedTime < 5000);
-        Asserts.assertEquals(acceptedChannel.read(ByteBuffer.allocate(3)), 3);
-    }
-
-    @Test
-    public void waitUntilTimeoutTest() throws Exception {
-        acceptedChannel.configureBlocking(false);
-
-        long startTime = System.currentTimeMillis();
-        waitForReadable(startTime + 100);
-        long elapsedTime = System.currentTimeMillis() - startTime;
-
-        Asserts.assertTrue(elapsedTime >= 50);
-        Asserts.assertTrue(elapsedTime < 5000);
-    }
-
-    @Test
-    public void notWaitWhenTimeoutPassedTest() throws Exception {
-        acceptedChannel.configureBlocking(false);
-
-        long startTime = System.currentTimeMillis();
-        waitForReadable(startTime - 1);
-        long elapsedTime = System.currentTimeMillis() - startTime;
-
-        Asserts.assertTrue(elapsedTime < 50);
-    }
-
-    @Test
-    public void notWaitWhenBlockingTest() throws Exception {
-        long startTime = System.currentTimeMillis();
-        waitForReadable(startTime + 5000);
-        long elapsedTime = System.currentTimeMillis() - startTime;
-
-        Asserts.assertTrue(elapsedTime < 1000);
-    }
-
-    @Test
-    public void channelStillUsableAfterWaitTest() throws Exception {
-        acceptedChannel.configureBlocking(false);
-        clientChannel.write(ByteBuffer.wrap(new byte[] {1}));
-
-        waitForReadable(System.currentTimeMillis() + 5000);
-        waitForReadable(System.currentTimeMillis() + 5000);
-
-        Asserts.assertEquals(acceptedChannel.read(ByteBuffer.allocate(1)), 1);
-        acceptedChannel.configureBlocking(true);
-        Asserts.assertTrue(acceptedChannel.isBlocking());
-    }
-
-    @Test
-    public void handshakeBufferUnderflowNoReadBytesWaitUntilDataArrivedTest() throws Exception {
+    public void handshakeReturnsWhenNoDataThenResumesTest() throws Exception {
         // given
-        acceptedChannel.configureBlocking(false);
         SSLEngine sslEngine = mockSslEngine();
+        AtomicBoolean finished = new AtomicBoolean();
+        when(sslEngine.getHandshakeStatus()).thenAnswer(it ->
+            finished.get()
+                ? SSLEngineResult.HandshakeStatus.FINISHED
+                : SSLEngineResult.HandshakeStatus.NEED_UNWRAP
+        );
         AtomicInteger unwrapCallCount = new AtomicInteger();
         when(sslEngine.unwrap(any(ByteBuffer.class), any(ByteBuffer.class))).thenAnswer(it -> {
-            if (unwrapCallCount.incrementAndGet() == 1) {
+            ByteBuffer src = it.getArgumentAt(0, ByteBuffer.class);
+            unwrapCallCount.incrementAndGet();
+            if (!src.hasRemaining()) {
                 return new SSLEngineResult(
                     SSLEngineResult.Status.BUFFER_UNDERFLOW,
                     SSLEngineResult.HandshakeStatus.NEED_UNWRAP,
@@ -134,62 +71,83 @@ public class EzyNioSecureSocketChannelWaitForReadableTest {
                     0
                 );
             }
+            int consumed = src.remaining();
+            src.position(src.limit());
+            finished.set(true);
             return new SSLEngineResult(
                 SSLEngineResult.Status.OK,
                 SSLEngineResult.HandshakeStatus.FINISHED,
-                0,
+                consumed,
                 0
             );
         });
         EzyNioSecureSocketChannel sut = newSecureChannel(sslEngine, 5000);
-        Thread writer = new Thread(() -> processWithLogException(() -> {
-            Thread.sleep(100);
-            clientChannel.write(ByteBuffer.wrap(new byte[] {1, 2, 3}));
-        }));
 
         // when
-        writer.start();
         long startTime = System.currentTimeMillis();
         sut.handshake();
         long elapsedTime = System.currentTimeMillis() - startTime;
-        writer.join();
+
+        // then
+        Asserts.assertFalse(sut.isHandshakeComplete());
+        Asserts.assertTrue(elapsedTime < 1000);
+        Asserts.assertEquals(unwrapCallCount.get(), 1);
+
+        // when
+        clientChannel.write(ByteBuffer.wrap(new byte[] {1, 2, 3}));
+        Thread.sleep(100);
+        sut.handshake();
 
         // then
         Asserts.assertTrue(sut.isHandshakeComplete());
-        Asserts.assertTrue(elapsedTime >= 50);
-        Asserts.assertTrue(elapsedTime < 5000);
         Asserts.assertEquals(unwrapCallCount.get(), 2);
+        Asserts.assertNull(FieldUtil.getFieldValue(sut, "peerNetData"));
+        Asserts.assertNull(FieldUtil.getFieldValue(sut, "peerAppData"));
+        verify(sslEngine, times(1)).beginHandshake();
     }
 
     @Test
-    public void handshakeBufferUnderflowNoReadBytesWaitUntilTimeoutTest() throws Exception {
+    public void handshakeResumeAfterTimeoutTest() throws Exception {
         // given
-        acceptedChannel.configureBlocking(false);
         SSLEngine sslEngine = mockSslEngine();
-        AtomicInteger unwrapCallCount = new AtomicInteger();
-        when(sslEngine.unwrap(any(ByteBuffer.class), any(ByteBuffer.class))).thenAnswer(it -> {
-            unwrapCallCount.incrementAndGet();
-            return new SSLEngineResult(
+        when(sslEngine.unwrap(any(ByteBuffer.class), any(ByteBuffer.class))).thenReturn(
+            new SSLEngineResult(
                 SSLEngineResult.Status.BUFFER_UNDERFLOW,
                 SSLEngineResult.HandshakeStatus.NEED_UNWRAP,
                 0,
                 0
-            );
-        });
+            )
+        );
         EzyNioSecureSocketChannel sut = newSecureChannel(sslEngine, 200);
+        sut.handshake();
+        Thread.sleep(300);
 
         // when
-        long startTime = System.currentTimeMillis();
-        Throwable e = Asserts.assertThrows(() -> sut.handshake());
-        long elapsedTime = System.currentTimeMillis() - startTime;
+        Throwable e = Asserts.assertThrows(sut::handshake);
 
         // then
         Asserts.assertEqualsType(e, SSLException.class);
         Asserts.assertEquals(e.getMessage(), "Timeout");
         Asserts.assertFalse(sut.isHandshakeComplete());
-        Asserts.assertTrue(elapsedTime >= 150);
-        Asserts.assertTrue(elapsedTime < 5000);
-        Asserts.assertTrue(unwrapCallCount.get() >= 1);
+    }
+
+    @Test
+    public void writeOrTimeoutPeerNotReadingTest() throws Exception {
+        // given
+        SocketChannel channel = mock(SocketChannel.class);
+        when(channel.write(any(ByteBuffer.class))).thenReturn(0);
+        EzyNioSecureSocketChannel sut = newSecureChannel(mockSslEngine(), 5000);
+        ByteBuffer buffer = ByteBuffer.allocate(8);
+        buffer.put(new byte[] {1, 2, 3});
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            sut.writeOrTimeout(channel, buffer, System.currentTimeMillis() + 5000)
+        );
+
+        // then
+        Asserts.assertEqualsType(e, SSLException.class);
+        verify(channel, times(1)).write(any(ByteBuffer.class));
     }
 
     private SSLEngine mockSslEngine() {
@@ -213,13 +171,5 @@ public class EzyNioSecureSocketChannelWaitForReadableTest {
             handshakeTimeout,
             128
         );
-    }
-
-    private void waitForReadable(long timeoutAt) {
-        MethodInvoker.create()
-            .object(instance)
-            .method("waitForReadable")
-            .param(long.class, timeoutAt)
-            .invoke();
     }
 }

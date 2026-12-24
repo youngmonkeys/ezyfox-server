@@ -28,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.SocketChannel;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 
 import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.*;
@@ -501,5 +502,35 @@ public class EzySimpleNioUdpDataHandlerTest {
         Asserts.assertTrue(message.getHeader().isCompressed());
         Asserts.assertTrue(Arrays.equals(message.getContent(), content));
         sut.destroy();
+    }
+
+    @Test
+    public void fireUdpPacketReceivedQueueFullTest() throws Exception {
+        // given
+        EzySimpleNioUdpDataHandler handler = new EzySimpleNioUdpDataHandler(1, 1);
+        CountDownLatch latch = new CountDownLatch(1);
+        EzyUdpReceivedPacket packet1 = mock(EzyUdpReceivedPacket.class);
+        when(packet1.getBytes()).thenAnswer(it -> {
+            latch.await();
+            return new byte[0];
+        });
+        EzyUdpReceivedPacket packet2 = mock(EzyUdpReceivedPacket.class);
+        when(packet2.getBytes()).thenReturn(new byte[0]);
+        EzyUdpReceivedPacket packet3 = mock(EzyUdpReceivedPacket.class);
+        when(packet3.getBytes()).thenReturn(new byte[0]);
+
+        // when
+        handler.fireUdpPacketReceived(packet1);
+        Thread.sleep(100);
+        handler.fireUdpPacketReceived(packet2);
+        handler.fireUdpPacketReceived(packet3);
+        latch.countDown();
+        Thread.sleep(200);
+
+        // then
+        verify(packet1, times(1)).getBytes();
+        verify(packet2, times(1)).getBytes();
+        verify(packet3, never()).getBytes();
+        handler.destroy();
     }
 }

@@ -71,6 +71,7 @@ public class EzySecureSocketDataReceiverTest {
 
         verify(channel, times(2)).isHandshakeComplete();
         verify(channel, times(1)).handshake();
+        verify(socketChannel, never()).read(any(ByteBuffer.class));
     }
 
     @Test

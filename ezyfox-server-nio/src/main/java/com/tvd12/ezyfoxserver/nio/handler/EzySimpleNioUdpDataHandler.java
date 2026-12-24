@@ -27,6 +27,9 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.channels.DatagramChannel;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 @SuppressWarnings("rawtypes")
 public class EzySimpleNioUdpDataHandler
@@ -50,10 +53,21 @@ public class EzySimpleNioUdpDataHandler
     @Setter
     protected EzySocketDataReceiver socketDataReceiver;
 
+    public static final int DEFAULT_QUEUE_CAPACITY = 10000;
+
     public EzySimpleNioUdpDataHandler(int threadPoolSize) {
-        this.executorService = EzyExecutors.newFixedThreadPool(
+        this(threadPoolSize, DEFAULT_QUEUE_CAPACITY);
+    }
+
+    public EzySimpleNioUdpDataHandler(int threadPoolSize, int queueCapacity) {
+        this.executorService = new ThreadPoolExecutor(
             threadPoolSize,
-            "udp-data-handler"
+            threadPoolSize,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<>(queueCapacity),
+            EzyExecutors.newThreadFactory("udp-data-handler"),
+            new ThreadPoolExecutor.DiscardPolicy()
         );
     }
 

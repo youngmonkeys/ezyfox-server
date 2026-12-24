@@ -43,6 +43,7 @@ public class EzySecureSocketDataReceiver extends EzySocketDataReceiver {
                 if (pendingBytes.length > 0) {
                     handlerGroup.fireBytesReceived(pendingBytes);
                 }
+                return;
             }
             super.tcpReadBytes(channel, buffer);
         }

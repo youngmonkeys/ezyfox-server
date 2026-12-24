@@ -975,15 +975,17 @@ public class EzyNioSecureSocketChannelTest {
     }
 
     @Test
-    public void handleCaseHandshakeEngineNotNull() throws Exception {
+    public void handleCaseHandshakeAlreadyComplete() throws Exception {
         // given
         FieldUtil.setFieldValue(instance, "engine", sslEngine);
+        AtomicBoolean handshakeComplete = FieldUtil.getFieldValue(instance, "handshakeComplete");
+        handshakeComplete.set(true);
 
         // whe
         instance.handshake();
 
         // then
-        Asserts.assertFalse(instance.isHandshakeComplete());
+        Asserts.assertTrue(instance.isHandshakeComplete());
 
         verify(socketChannel, times(1)).isConnected();
     }

@@ -150,6 +150,25 @@ public class EzyNioSecureSocketChannelResumeHandshakeTest {
     }
 
     @Test
+    public void writeOrTimeoutTimeoutTest() throws Exception {
+        // given
+        SocketChannel channel = mock(SocketChannel.class);
+        EzyNioSecureSocketChannel sut = newSecureChannel(mockSslEngine(), 5000);
+        ByteBuffer buffer = ByteBuffer.allocate(8);
+        buffer.put(new byte[] {1, 2, 3});
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            sut.writeOrTimeout(channel, buffer, System.currentTimeMillis() - 1)
+        );
+
+        // then
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "Timeout");
+        verify(channel, never()).write(any(ByteBuffer.class));
+    }
+
+    @Test
     public void writeOrTimeoutPeerNotReadingTest() throws Exception {
         // given
         SocketChannel channel = mock(SocketChannel.class);

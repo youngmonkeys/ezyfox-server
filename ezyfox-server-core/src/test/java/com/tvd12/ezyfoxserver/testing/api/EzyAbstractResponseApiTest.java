@@ -63,6 +63,46 @@ public class EzyAbstractResponseApiTest {
     }
 
     @Test
+    public void defaultCompressionMethodsTest() {
+        // given
+        EzyArray data = EzyEntityFactory.EMPTY_ARRAY;
+        byte[] messageContent = new byte[] {1, 2, 3};
+        byte[] encryptionKey = new byte[0];
+
+        InternalResponseApi sut = new InternalResponseApi();
+
+        // when
+        Object compressedData = MethodInvoker.create()
+            .object(sut)
+            .method("encodeCompressedData")
+            .param(EzyArray.class, data)
+            .invoke();
+        Object compressedContent = MethodInvoker.create()
+            .object(sut)
+            .method("compressMessageContent")
+            .param(byte[].class, messageContent)
+            .invoke();
+        Throwable e = Asserts.assertThrows(() ->
+            MethodInvoker.create()
+                .object(sut)
+                .method("encryptMessageContent")
+                .param(byte[].class, messageContent)
+                .param(byte[].class, encryptionKey)
+                .param(boolean.class, true)
+                .invoke()
+        );
+
+        // then
+        Asserts.assertNull(compressedData);
+        Asserts.assertNull(compressedContent);
+        Throwable cause = e;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        Asserts.assertEquals(UnsupportedOperationException.class, cause.getClass());
+    }
+
+    @Test
     public void encryptMessageContentTest() {
         // given
         byte[] messageContent = new byte[0];

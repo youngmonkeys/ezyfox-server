@@ -44,4 +44,19 @@ public class EzySocketSettingBuilderTest {
         Asserts.assertFalse(setting.isSslHandshakeSigning());
         Asserts.assertEquals(setting.toMap().get("sslHandshakeSigning"), false);
     }
+
+    @Test
+    public void compressionTest() {
+        // given
+        EzySocketSettingBuilder builder = new EzySocketSettingBuilder()
+            .compressionEnable(false)
+            .compressionThreshold(1024);
+
+        // when
+        EzySocketSetting setting = builder.build();
+
+        // then
+        Asserts.assertFalse(setting.isCompressionEnable());
+        Asserts.assertEquals(setting.getCompressionThreshold(), 1024);
+    }
 }

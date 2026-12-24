@@ -2,6 +2,7 @@ package com.tvd12.ezyfoxserver.controller;
 
 import com.tvd12.ezyfoxserver.constant.EzyEventType;
 import com.tvd12.ezyfoxserver.constant.EzyILoginError;
+import com.tvd12.ezyfoxserver.constant.EzyLoginError;
 import com.tvd12.ezyfoxserver.context.EzyServerContext;
 import com.tvd12.ezyfoxserver.context.EzyZoneContext;
 import com.tvd12.ezyfoxserver.entity.EzySession;
@@ -26,6 +27,9 @@ public class EzyLoginController
     public void handle(EzyServerContext ctx, EzyLoginRequest request) {
         try {
             EzySession session = request.getSession();
+            if (session.isLoggedIn()) {
+                throw new EzyLoginErrorException(EzyLoginError.ALREADY_LOGIN);
+            }
             EzyLoginParams params = request.getParams();
             EzyZoneContext zoneContext = ctx.getZoneContext(params.getZoneName());
             EzyUserLoginEvent loginEvent = newLoginEvent(session, params);

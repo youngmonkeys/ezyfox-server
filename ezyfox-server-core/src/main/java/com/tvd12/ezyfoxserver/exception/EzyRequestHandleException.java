@@ -35,7 +35,11 @@ public class EzyRequestHandleException extends IllegalStateException {
             session.getName() +
             ", command: " +
             cmd +
-            ", data: " +
-            data;
+            ", data type: " +
+            dataTypeName(data);
+    }
+
+    protected static String dataTypeName(Object data) {
+        return data != null ? data.getClass().getName() : "null";
     }
 }

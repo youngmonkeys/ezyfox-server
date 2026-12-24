@@ -28,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.SocketChannel;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 
 import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.*;
@@ -228,7 +229,76 @@ public class EzySimpleNioUdpDataHandlerTest {
         verify(message, times(1)).getContent();
         verify(sessionManager, times(1)).getSession(sessionId);
         verify(session, times(1)).getToken();
-        verify(responseApi, times(1)).response(any());
+        verify(responseApi, never()).response(any());
+        verify(session, never()).getUdpClientAddress();
+        sut.destroy();
+    }
+
+    @SuppressWarnings("rawtypes")
+    @Test
+    public void handleUdpHandshakeContentShorterThanTokenSize() throws Exception {
+        // given
+        EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);
+        EzyMessage message = mock(EzyMessage.class);
+        ByteBuffer buffer = ByteBuffer.allocate(8 + 2 + 3);
+        buffer.putLong(12345L);
+        buffer.putShort((short) 100);
+        buffer.put(new byte[] {1, 2, 3});
+        buffer.flip();
+        when(message.getContent()).thenReturn(EzyByteBuffers.getRemainingBytes(buffer));
+
+        EzySessionManager sessionManager = mock(EzySessionManager.class);
+        sut.setSessionManager(sessionManager);
+
+        // when
+        MethodInvoker.create()
+            .object(sut)
+            .method("handleUdpHandshake")
+            .param(DatagramChannel.class, mock(DatagramChannel.class))
+            .param(InetSocketAddress.class, new InetSocketAddress(3005))
+            .param(EzyMessage.class, message)
+            .call();
+
+        // then
+        verify(message, times(1)).getContent();
+        verify(sessionManager, never()).getSession(anyLong());
+        sut.destroy();
+    }
+
+    @SuppressWarnings("rawtypes")
+    @Test
+    public void handleUdpHandshakeSessionTokenIsNull() throws Exception {
+        // given
+        EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);
+        EzyMessage message = mock(EzyMessage.class);
+        String token = RandomUtil.randomAlphabetString(8);
+        ByteBuffer buffer = ByteBuffer.allocate(8 + 2 + token.length());
+        buffer.putLong(12345L);
+        buffer.putShort((short) token.length());
+        buffer.put(token.getBytes());
+        buffer.flip();
+        when(message.getContent()).thenReturn(EzyByteBuffers.getRemainingBytes(buffer));
+
+        EzySessionManager sessionManager = mock(EzySessionManager.class);
+        sut.setSessionManager(sessionManager);
+        EzySession session = mock(EzySession.class);
+        when(sessionManager.getSession(12345L)).thenReturn(session);
+
+        EzyResponseApi responseApi = mock(EzyResponseApi.class);
+        sut.setResponseApi(responseApi);
+
+        // when
+        MethodInvoker.create()
+            .object(sut)
+            .method("handleUdpHandshake")
+            .param(DatagramChannel.class, mock(DatagramChannel.class))
+            .param(InetSocketAddress.class, new InetSocketAddress(3005))
+            .param(EzyMessage.class, message)
+            .call();
+
+        // then
+        verify(session, times(1)).getToken();
+        verify(responseApi, never()).response(any());
         sut.destroy();
     }
 
@@ -423,6 +493,26 @@ public class EzySimpleNioUdpDataHandlerTest {
     }
 
     @Test
+    public void handleReceivedUdpPacketErrorTest() {
+        // given
+        EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);
+
+        EzyUdpReceivedPacket packet = mock(EzyUdpReceivedPacket.class);
+        when(packet.getBytes()).thenThrow(new IllegalStateException("test"));
+
+        // when
+        MethodInvoker.create()
+            .object(sut)
+            .method("handleReceivedUdpPacket")
+            .param(EzyUdpReceivedPacket.class, packet)
+            .call();
+
+        // then
+        verify(packet, times(1)).getBytes();
+        sut.destroy();
+    }
+
+    @Test
     public void handleReceivedUdpPacketInvalidMessageTest() {
         // given
         EzySimpleNioUdpDataHandler sut = new EzySimpleNioUdpDataHandler(1);
@@ -501,5 +591,35 @@ public class EzySimpleNioUdpDataHandlerTest {
         Asserts.assertTrue(message.getHeader().isCompressed());
         Asserts.assertTrue(Arrays.equals(message.getContent(), content));
         sut.destroy();
+    }
+
+    @Test
+    public void fireUdpPacketReceivedQueueFullTest() throws Exception {
+        // given
+        EzySimpleNioUdpDataHandler handler = new EzySimpleNioUdpDataHandler(1, 1);
+        CountDownLatch latch = new CountDownLatch(1);
+        EzyUdpReceivedPacket packet1 = mock(EzyUdpReceivedPacket.class);
+        when(packet1.getBytes()).thenAnswer(it -> {
+            latch.await();
+            return new byte[0];
+        });
+        EzyUdpReceivedPacket packet2 = mock(EzyUdpReceivedPacket.class);
+        when(packet2.getBytes()).thenReturn(new byte[0]);
+        EzyUdpReceivedPacket packet3 = mock(EzyUdpReceivedPacket.class);
+        when(packet3.getBytes()).thenReturn(new byte[0]);
+
+        // when
+        handler.fireUdpPacketReceived(packet1);
+        Thread.sleep(100);
+        handler.fireUdpPacketReceived(packet2);
+        handler.fireUdpPacketReceived(packet3);
+        latch.countDown();
+        Thread.sleep(200);
+
+        // then
+        verify(packet1, times(1)).getBytes();
+        verify(packet2, times(1)).getBytes();
+        verify(packet3, never()).getBytes();
+        handler.destroy();
     }
 }

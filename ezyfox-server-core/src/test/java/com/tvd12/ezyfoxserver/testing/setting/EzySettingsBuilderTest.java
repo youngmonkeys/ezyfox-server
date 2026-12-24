@@ -70,6 +70,15 @@ public class EzySettingsBuilderTest {
             .streamHandler(6)
             .systemRequestHandler(7)
             .build();
+        EzySimpleQueueCapacitySetting queueCapacitySetting = new EzyQueueCapacitySettingBuilder()
+            .statistics(11)
+            .socketDataReceiver(12)
+            .udpDataHandler(13)
+            .build();
+        EzySimpleIpConnectionLimitSetting ipConnectionLimitSetting = new EzyIpConnectionLimitSettingBuilder()
+            .enable(true)
+            .maxConnections(7)
+            .build();
         EzySimpleMaxRequestPerSecond maxRequestPerSecond = new EzyMaxRequestPerSecondBuilder()
             .value(15)
             .action(EzyMaxRequestPerSecondAction.DROP_REQUEST)
@@ -99,6 +108,8 @@ public class EzySettingsBuilderTest {
             .admin(adminSetting)
             .logger(loggerSetting)
             .threadPoolSize(threadPoolSizeSetting)
+            .queueCapacity(queueCapacitySetting)
+            .ipConnectionLimit(ipConnectionLimitSetting)
             .sessionManagement(sessionManagementSetting)
             .eventControllers(eventControllersSetting)
             .zones(zonesSetting)
@@ -150,6 +161,12 @@ public class EzySettingsBuilderTest {
         assertEquals(adminSetting.getPassword(), "123456");
 
         assertEquals(settings.getLogger(), loggerSetting);
+
+        assertEquals(settings.getIpConnectionLimit(), ipConnectionLimitSetting);
+        EzyQueueCapacitySetting actualQueueCapacitySetting = settings.getQueueCapacity();
+        assertEquals(actualQueueCapacitySetting.getStatistics(), 11);
+        assertEquals(actualQueueCapacitySetting.getSocketDataReceiver(), 12);
+        assertEquals(actualQueueCapacitySetting.getUdpDataHandler(), 13);
 
         threadPoolSizeSetting = settings.getThreadPoolSize();
         assertEquals(threadPoolSizeSetting.getSocketDataReceiver(), 1);

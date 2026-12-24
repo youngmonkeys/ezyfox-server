@@ -59,6 +59,55 @@ public class EzyHandShakeControllerTest extends EzyBaseControllerTest {
     }
 
     @Test
+    public void handleAlreadyHandshakedTest() {
+        // given
+        EzyHandshakeController sut = new EzyHandshakeController();
+        EzyServerContext serverContext = mock(EzyServerContext.class);
+        EzyHandShakeRequest request = mock(EzyHandShakeRequest.class);
+
+        EzyHandshakeParams params = mock(EzyHandshakeParams.class);
+        when(request.getParams()).thenReturn(params);
+        String clientId = RandomUtil.randomShortHexString();
+        when(params.getClientId()).thenReturn(clientId);
+
+        EzyAbstractSession session = spy(EzyAbstractSession.class);
+        when(session.getConnectionType()).thenReturn(EzyConnectionType.WEBSOCKET.getName());
+        when(request.getSession()).thenReturn(session);
+
+        sut.handle(serverContext, request);
+
+        // when
+        sut.handle(serverContext, request);
+
+        // then
+        Asserts.assertTrue(session.isHandshaked());
+        verify(session, times(1)).setClientId(clientId);
+        verify(serverContext, times(1)).handleEvent(
+            any(EzyConstant.class),
+            any(EzyHandshakeEvent.class)
+        );
+        verify(serverContext, times(1)).send(
+            any(EzyResponse.class),
+            any(EzySession.class),
+            anyBoolean()
+        );
+    }
+
+    @Test
+    public void resetHandshakedOnDestroyTest() {
+        // given
+        EzyAbstractSession session = spy(EzyAbstractSession.class);
+        Asserts.assertTrue(session.markHandshaked());
+        Asserts.assertFalse(session.markHandshaked());
+
+        // when
+        session.destroy();
+
+        // then
+        Asserts.assertFalse(session.isHandshaked());
+    }
+
+    @Test
     public void handleSocketSSLTest() {
         // given
         EzyHandshakeController sut = new EzyHandshakeController();

@@ -196,6 +196,12 @@ public class EzyNioServerBootstrapBuilderImplTest extends BaseTest {
         when(settings.getThreadPoolSize()).thenReturn(threadPoolSizeSetting);
         when(threadPoolSizeSetting.getStatistics()).thenReturn(1);
 
+        EzyQueueCapacitySetting queueCapacitySetting =
+            mock(EzyQueueCapacitySetting.class);
+        when(settings.getQueueCapacity()).thenReturn(queueCapacitySetting);
+        when(queueCapacitySetting.getStatistics()).thenReturn(100);
+        when(queueCapacitySetting.getSocketDataReceiver()).thenReturn(100);
+
         EzyWebSocketSetting websocketSetting = mock(EzyWebSocketSetting.class);
         when(websocketSetting.isActive()).thenReturn(true);
         when(websocketSetting.isSslActive()).thenReturn(true);
@@ -237,7 +243,7 @@ public class EzyNioServerBootstrapBuilderImplTest extends BaseTest {
         }
 
         // then
-        verify(server, times(26)).getSettings();
+        verify(server, times(28)).getSettings();
         verify(server, times(1)).getStatistics();
         verify(server, times(3)).getSessionManager();
         verify(server, times(2)).getEventControllers();
@@ -251,6 +257,7 @@ public class EzyNioServerBootstrapBuilderImplTest extends BaseTest {
         verify(settings, times(1)).getLogger();
         verify(settings, times(1)).getZoneIds();
         verify(settings, times(6)).getThreadPoolSize();
+        verify(settings, times(2)).getQueueCapacity();
         verify(settings, times(6)).getWebsocket();
         verify(settings, times(1)).getProtocols();
         verify(settings, times(2)).getSessionManagement();
@@ -280,6 +287,10 @@ public class EzyNioServerBootstrapBuilderImplTest extends BaseTest {
         verify(threadPoolSizeSetting, times(1)).getSocketUserRemovalHandler();
         verifyNoMoreInteractions(threadPoolSizeSetting);
 
+        verify(queueCapacitySetting, times(1)).getStatistics();
+        verify(queueCapacitySetting, times(1)).getSocketDataReceiver();
+        verifyNoMoreInteractions(queueCapacitySetting);
+
         verify(websocketSetting, times(2)).isActive();
         verify(websocketSetting, times(2)).isSslActive();
         verify(websocketSetting, times(1)).getCodecCreator();
@@ -293,6 +304,7 @@ public class EzyNioServerBootstrapBuilderImplTest extends BaseTest {
         verify(websocketSetting, times(1)).getMaxHandlerThreadPoolSize();
         verify(websocketSetting, times(1)).getWriterThreadPoolSize();
         verify(websocketSetting, times(1)).isCompressionEnable();
+        verify(websocketSetting, times(1)).getAllowedOrigins();
         verifyNoMoreInteractions(websocketSetting);
     }
 

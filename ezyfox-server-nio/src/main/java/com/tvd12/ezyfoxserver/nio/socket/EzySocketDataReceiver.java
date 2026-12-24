@@ -11,24 +11,41 @@ import com.tvd12.ezyfoxserver.nio.handler.EzyHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.handler.EzyNioHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.websocket.EzyWsHandlerGroup;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
+import com.tvd12.ezyfoxserver.setting.EzySimpleQueueCapacitySetting;
 import com.tvd12.ezyfoxserver.socket.EzyChannel;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import org.eclipse.jetty.websocket.api.Session;
 
 import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public class EzySocketDataReceiver
     extends EzyLoggable
     implements EzyDestroyable {
 
     protected final int threadPoolSize;
+    protected final int queueCapacity;
     protected final ByteBuffer[] tcpByteBuffers;
     protected final ExecutorService[] executorServices;
     protected final EzyHandlerGroupManager handlerGroupManager;
+    protected final Set<SocketChannel> pendingTcpChannels =
+        ConcurrentHashMap.newKeySet();
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
+
+    public static final int DEFAULT_QUEUE_CAPACITY =
+        EzySimpleQueueCapacitySetting.DEFAULT_SOCKET_DATA_RECEIVER;
 
     public EzySocketDataReceiver(Builder builder) {
         this.threadPoolSize = builder.threadPoolSize;
+        this.queueCapacity = builder.queueCapacity;
         this.handlerGroupManager = builder.handlerGroupManager;
         this.tcpByteBuffers = newTcpByteBuffers(threadPoolSize);
         this.executorServices = newExecutorServices(threadPoolSize);
@@ -49,7 +66,14 @@ public class EzySocketDataReceiver
     private ExecutorService[] newExecutorServices(int threadPoolSize) {
         ExecutorService[] answer = new ExecutorService[threadPoolSize];
         for (int i = 0; i < threadPoolSize; ++i) {
-            answer[i] = EzyExecutors.newSingleThreadExecutor("socket-data-receiver");
+            answer[i] = new ThreadPoolExecutor(
+                1,
+                1,
+                0L,
+                TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<>(queueCapacity),
+                EzyExecutors.newThreadFactory("socket-data-receiver")
+            );
         }
         return answer;
     }
@@ -58,18 +82,28 @@ public class EzySocketDataReceiver
         int index = Math.abs(channel.hashCode() % threadPoolSize);
         ByteBuffer buffer = tcpByteBuffers[index];
         ExecutorService executorService = executorServices[index];
-        executorService.execute(() -> doTcpReceive(channel, buffer));
+        if (!pendingTcpChannels.add(channel)) {
+            return;
+        }
+        try {
+            executorService.execute(() -> doTcpReceive(channel, buffer));
+        } catch (RejectedExecutionException e) {
+            pendingTcpChannels.remove(channel);
+            throttledLogger.info("tcp receiving queue is full, retry later (channel: {})", channel);
+        }
     }
 
     private void doTcpReceive(SocketChannel channel, ByteBuffer buffer) {
         try {
             tcpReadBytes(channel, buffer);
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at tcp-data-reader (channel: {})",
                 channel,
                 e
             );
+        } finally {
+            pendingTcpChannels.remove(channel);
         }
     }
 
@@ -136,7 +170,7 @@ public class EzySocketDataReceiver
     public void udpReceive(Object channel, EzyMessage message) {
         ExecutorService executorService =
             selectedExecutorService(channel);
-        executorService.execute(() -> doUdpReceive(channel, message));
+        execute(executorService, () -> doUdpReceive(channel, message));
     }
 
     private void doUdpReceive(Object channel, EzyMessage message) {
@@ -147,7 +181,7 @@ public class EzySocketDataReceiver
                 handlerGroup.fireMessageReceived(message);
             }
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at udp-message-received (channel: {})",
                 channel,
                 e
@@ -158,12 +192,12 @@ public class EzySocketDataReceiver
 
     public void wsReceive(Session session, String message) {
         ExecutorService executorService = selectedExecutorService(session);
-        executorService.execute(() -> doWsReceive(session, message));
+        execute(executorService, () -> doWsReceive(session, message));
     }
 
     public void wsReceive(Session session, byte[] payload, int offset, int len) {
         ExecutorService executorService = selectedExecutorService(session);
-        executorService.execute(() -> doWsReceive(session, payload, offset, len));
+        execute(executorService, () -> doWsReceive(session, payload, offset, len));
     }
 
     private void doWsReceive(Session session, String message) {
@@ -173,7 +207,7 @@ public class EzySocketDataReceiver
                 handlerGroup.fireBytesReceived(message);
             }
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at ws-message-received (session: {})",
                 session,
                 e
@@ -188,7 +222,7 @@ public class EzySocketDataReceiver
                 handlerGroup.fireBytesReceived(payload, offset, len);
             }
         } catch (Throwable e) {
-            logger.info(
+            throttledLogger.infoWithoutStackTrace(
                 "I/O error at ws-message-received (session: {})",
                 session,
                 e
@@ -211,6 +245,14 @@ public class EzySocketDataReceiver
         }
     }
 
+    private void execute(ExecutorService executorService, Runnable task) {
+        try {
+            executorService.execute(task);
+        } catch (RejectedExecutionException e) {
+            throttledLogger.info("receiving queue is full, drop incoming data");
+        }
+    }
+
     private ExecutorService selectedExecutorService(Object channel) {
         int index = Math.abs(channel.hashCode() % threadPoolSize);
         return executorServices[index];
@@ -222,10 +264,16 @@ public class EzySocketDataReceiver
 
     public static class Builder implements EzyBuilder<EzySocketDataReceiver> {
         protected int threadPoolSize;
+        protected int queueCapacity = DEFAULT_QUEUE_CAPACITY;
         protected EzyHandlerGroupManager handlerGroupManager;
 
         public Builder threadPoolSize(int threadPoolSize) {
             this.threadPoolSize = threadPoolSize;
+            return this;
+        }
+
+        public Builder queueCapacity(int queueCapacity) {
+            this.queueCapacity = queueCapacity;
             return this;
         }
 

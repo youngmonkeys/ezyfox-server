@@ -21,6 +21,9 @@ import com.tvd12.ezyfoxserver.ssl.EzySslContextProxy;
 import com.tvd12.ezyfoxserver.ssl.EzySslHandshakeSigner;
 
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public class EzyNioServerBootstrapBuilderImpl
     extends EzyHttpServerBootstrapBuilder
@@ -131,7 +134,15 @@ public class EzyNioServerBootstrapBuilderImpl
 
     private ExecutorService newStatsThreadPool() {
         int threadPoolSize = getThreadPoolSizeSetting().getStatistics();
-        return EzyExecutors.newFixedThreadPool(threadPoolSize, "statistics");
+        return new ThreadPoolExecutor(
+            threadPoolSize,
+            threadPoolSize,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<>(getQueueCapacitySetting().getStatistics()),
+            EzyExecutors.newThreadFactory("statistics"),
+            new ThreadPoolExecutor.DiscardPolicy()
+        );
     }
 
     private EzySocketDataReceiver newSocketDataReceiver(
@@ -140,6 +151,7 @@ public class EzyNioServerBootstrapBuilderImpl
         return newSocketDataReceiverBuilder()
             .handlerGroupManager(handlerGroupManager)
             .threadPoolSize(getThreadPoolSizeSetting().getSocketDataReceiver())
+            .queueCapacity(getQueueCapacitySetting().getSocketDataReceiver())
             .build();
     }
 

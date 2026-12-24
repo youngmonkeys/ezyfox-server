@@ -196,10 +196,13 @@ public class EzyNioSecureSocketChannelTest {
         when(socketChannel.read(any(ByteBuffer.class))).thenReturn(-1);
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
-        Asserts.assertTrue(instance.isHandshakeComplete());
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
 
         verifyAfterHandshake();
         verify(socketChannel, times(1))
@@ -229,10 +232,13 @@ public class EzyNioSecureSocketChannelTest {
         when(socketChannel.read(any(ByteBuffer.class))).thenReturn(-1);
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
-        Asserts.assertTrue(instance.isHandshakeComplete());
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
 
         verifyAfterHandshake();
         verify(socketChannel, times(1))
@@ -261,10 +267,13 @@ public class EzyNioSecureSocketChannelTest {
         when(socketChannel.read(any(ByteBuffer.class))).thenReturn(-1);
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
-        Asserts.assertTrue(instance.isHandshakeComplete());
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
 
         verifyAfterHandshake();
         verify(socketChannel, times(1))
@@ -331,9 +340,13 @@ public class EzyNioSecureSocketChannelTest {
         ).thenThrow(error);
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
         verifyAfterHandshake();
         verify(socketChannel, times(1))
             .read(any(ByteBuffer.class));
@@ -486,10 +499,13 @@ public class EzyNioSecureSocketChannelTest {
         });
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
-        Asserts.assertTrue(instance.isHandshakeComplete());
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
 
         verifyAfterHandshake();
         verify(socketChannel, times(1))
@@ -620,10 +636,13 @@ public class EzyNioSecureSocketChannelTest {
         ).thenThrow(error);
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
-        Asserts.assertTrue(instance.isHandshakeComplete());
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
 
         verifyAfterHandshake();
 
@@ -751,10 +770,13 @@ public class EzyNioSecureSocketChannelTest {
         });
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
-        Asserts.assertTrue(instance.isHandshakeComplete());
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
 
         verifyAfterHandshake();
         verify(socketChannel, times(1))
@@ -795,10 +817,13 @@ public class EzyNioSecureSocketChannelTest {
         });
 
         // when
-        instance.handshake();
+        Throwable e = Asserts.assertThrows(instance::handshake);
 
         // then
-        Asserts.assertTrue(instance.isHandshakeComplete());
+        Asserts.assertEqualsType(e, SSLException.class);
+        Asserts.assertEquals(e.getMessage(), "SSL handshake aborted");
+        Asserts.assertFalse(instance.isHandshakeComplete());
+
 
         verifyAfterHandshake();
         verify(socketChannel, times(1))
@@ -975,15 +1000,17 @@ public class EzyNioSecureSocketChannelTest {
     }
 
     @Test
-    public void handleCaseHandshakeEngineNotNull() throws Exception {
+    public void handleCaseHandshakeAlreadyComplete() throws Exception {
         // given
         FieldUtil.setFieldValue(instance, "engine", sslEngine);
+        AtomicBoolean handshakeComplete = FieldUtil.getFieldValue(instance, "handshakeComplete");
+        handshakeComplete.set(true);
 
         // whe
         instance.handshake();
 
         // then
-        Asserts.assertFalse(instance.isHandshakeComplete());
+        Asserts.assertTrue(instance.isHandshakeComplete());
 
         verify(socketChannel, times(1)).isConnected();
     }

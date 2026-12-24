@@ -12,6 +12,7 @@ import lombok.Setter;
 
 import java.net.SocketAddress;
 import java.nio.channels.DatagramChannel;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Getter
 @Setter
@@ -77,6 +78,9 @@ public abstract class EzyAbstractSession
     protected EzyRequestQueue systemRequestQueue;
     protected EzyRequestQueue extensionRequestQueue;
     protected EzyRequestFrame requestFrameInSecond;
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    protected final AtomicBoolean handshaked = new AtomicBoolean();
 
     protected transient EzySessionDelegate delegate;
 
@@ -214,6 +218,14 @@ public abstract class EzyAbstractSession
             ")";
     }
 
+    public boolean isHandshaked() {
+        return handshaked.get();
+    }
+
+    public boolean markHandshaked() {
+        return handshaked.compareAndSet(false, true);
+    }
+
     @SuppressWarnings("SynchronizeOnNonFinalField")
     @Override
     public void destroy() {
@@ -222,6 +234,7 @@ public abstract class EzyAbstractSession
         this.channel = null;
         this.delegate = null;
         this.loggedIn = false;
+        this.handshaked.set(false);
         this.readBytes = 0L;
         this.writtenBytes = 0L;
         this.connectionType = null;

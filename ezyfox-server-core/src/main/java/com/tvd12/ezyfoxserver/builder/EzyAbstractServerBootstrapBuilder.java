@@ -110,4 +110,8 @@ public abstract class EzyAbstractServerBootstrapBuilder
     protected EzyThreadPoolSizeSetting getThreadPoolSizeSetting() {
         return getSettings().getThreadPoolSize();
     }
+
+    protected EzyQueueCapacitySetting getQueueCapacitySetting() {
+        return getSettings().getQueueCapacity();
+    }
 }

@@ -100,7 +100,8 @@ public class EzyUdpServerBootstrap implements EzyStartable, EzyDestroyable {
 
     private EzyNioUdpDataHandler newUdpDataHandler() {
         EzySimpleNioUdpDataHandler handler = new EzySimpleNioUdpDataHandler(
-            udpSetting.getHandlerThreadPoolSize()
+            udpSetting.getHandlerThreadPoolSize(),
+            server.getSettings().getQueueCapacity().getUdpDataHandler()
         );
         handler.setResponseApi(server.getResponseApi());
         handler.setDatagramChannelPool(udpChannelPool);

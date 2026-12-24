@@ -11,8 +11,6 @@ import javax.net.ssl.*;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.SelectionKey;
-import java.nio.channels.Selector;
 import java.nio.channels.SocketChannel;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -42,9 +40,12 @@ public class EzyNioSecureSocketChannel
     private int appBufferSize;
     private int netBufferSize;
     private int sslMaxNetBufferSize;
+    private ByteBuffer peerAppData;
+    private ByteBuffer peerNetData;
     private final EzySslContextProxy sslContextProxy;
     private final int sslHandshakeTimeout;
     private final int sslMaxAppBufferSize;
+    private final long handshakeEndTime;
     @Getter
     private final Object packingLock = new Object();
     private final AtomicBoolean handshakeComplete = new AtomicBoolean();
@@ -62,10 +63,16 @@ public class EzyNioSecureSocketChannel
         this.sslHandshakeTimeout = sslHandshakeTimeout;
         this.sslMaxAppBufferSize = maxRequestSize * 2;
         this.sslContextProxy = sslContextProxy;
+        this.handshakeEndTime = System.currentTimeMillis() + sslHandshakeTimeout;
     }
 
     public boolean isHandshakeComplete() {
         return handshakeComplete.get();
+    }
+
+    public boolean isHandshakeTimeout() {
+        return !handshakeComplete.get()
+            && System.currentTimeMillis() > handshakeEndTime;
     }
 
     @SuppressWarnings("MethodLength")
@@ -74,39 +81,17 @@ public class EzyNioSecureSocketChannel
             logger.info("channel: {} closed", channel);
             return;
         }
-        if (engine != null) {
-            logger.info(
-                "channel: {} handshake already initiated, handshakeComplete: {}",
-                channel,
-                handshakeComplete
-            );
+        if (handshakeComplete.get()) {
             return;
         }
-        engine = sslContextProxy.loadSslContext().createSSLEngine();
-        engine.setUseClientMode(false);
-        engine.beginHandshake();
-
-        SSLSession session = engine.getSession();
-        appBufferSize = session.getApplicationBufferSize();
-        netBufferSize = session.getPacketBufferSize();
-        /*
-         * netBuffer holds encrypted pending data. It must be allowed to hold at
-         * least a couple of TLS packets because TCP can coalesce records, but it
-         * must not grow without bound when a peer sends malformed or incomplete
-         * records. The application-size limit gives us a stable upper bound.
-         */
-        sslMaxNetBufferSize = Math.max(netBufferSize * 2, sslMaxAppBufferSize);
-
-        netBuffer = ByteBuffer.allocate(netBufferSize);
-        appBuffer = ByteBuffer.allocate(appBufferSize);
-        outboundNetBuffer = ByteBuffer.allocate(netBufferSize);
-        ByteBuffer peerAppData = ByteBuffer.allocate(appBufferSize);
-        ByteBuffer peerNetData = ByteBuffer.allocate(netBufferSize);
-
+        if (engine == null) {
+            beginHandshake();
+        }
         SSLEngineResult result;
         SSLEngineResult.HandshakeStatus handshakeStatus = engine.getHandshakeStatus();
-        long currentTime = System.currentTimeMillis();
-        long endTime = currentTime + sslHandshakeTimeout;
+        long currentTime;
+        long endTime = handshakeEndTime;
+        boolean aborted = false;
         while (handshakeStatus != FINISHED && handshakeStatus != NOT_HANDSHAKING) {
             currentTime = System.currentTimeMillis();
             if (currentTime >= endTime) {
@@ -133,6 +118,7 @@ public class EzyNioSecureSocketChannel
                             );
                         }
                         engine.closeOutbound();
+                        aborted = true;
                         handshakeStatus = engine.getHandshakeStatus();
                         break;
                     }
@@ -149,6 +135,7 @@ public class EzyNioSecureSocketChannel
                             e
                         );
                         engine.closeOutbound();
+                        aborted = true;
                         handshakeStatus = engine.getHandshakeStatus();
                         break;
                     }
@@ -157,7 +144,7 @@ public class EzyNioSecureSocketChannel
                             throw new EzyConnectionCloseException("max request size");
                         case BUFFER_UNDERFLOW:
                             if (readBytes == 0) {
-                                waitForReadable(endTime);
+                                return;
                             }
                             break;
                         case CLOSED:
@@ -165,6 +152,7 @@ public class EzyNioSecureSocketChannel
                                 throw new SSLException("status CLOSED while outbound done");
                             } else {
                                 engine.closeOutbound();
+                                aborted = true;
                                 handshakeStatus = engine.getHandshakeStatus();
                                 break;
                             }
@@ -179,6 +167,7 @@ public class EzyNioSecureSocketChannel
                         handshakeStatus = result.getHandshakeStatus();
                     } catch (SSLException e) {
                         engine.closeOutbound();
+                        aborted = true;
                         handshakeStatus = engine.getHandshakeStatus();
                         logger.info(
                             "a problem was encountered while processing the data " +
@@ -199,6 +188,7 @@ public class EzyNioSecureSocketChannel
                                 "should not happen, buffer underflow occurred after a wrap."
                             );
                         case CLOSED:
+                            aborted = true;
                             try {
                                 writeOrTimeout(channel, outboundNetBuffer, endTime);
                                 peerNetData.clear();
@@ -227,6 +217,9 @@ public class EzyNioSecureSocketChannel
                     break;
             }
         }
+        if (aborted) {
+            throw new SSLException("SSL handshake aborted");
+        }
         /*
          * A client can send application data immediately after its final
          * handshake message. If unwrap consumed only the handshake portion,
@@ -237,7 +230,32 @@ public class EzyNioSecureSocketChannel
         if (peerNetData.hasRemaining()) {
             appendToNetBuffer(peerNetData);
         }
+        peerNetData = null;
+        peerAppData = null;
         handshakeComplete.set(true);
+    }
+
+    private void beginHandshake() throws IOException {
+        engine = sslContextProxy.loadSslContext().createSSLEngine();
+        engine.setUseClientMode(false);
+        engine.beginHandshake();
+
+        SSLSession session = engine.getSession();
+        appBufferSize = session.getApplicationBufferSize();
+        netBufferSize = session.getPacketBufferSize();
+        /*
+         * netBuffer holds encrypted pending data. It must be allowed to hold at
+         * least a couple of TLS packets because TCP can coalesce records, but it
+         * must not grow without bound when a peer sends malformed or incomplete
+         * records. The application-size limit gives us a stable upper bound.
+         */
+        sslMaxNetBufferSize = Math.max(netBufferSize * 2, sslMaxAppBufferSize);
+
+        netBuffer = ByteBuffer.allocate(netBufferSize);
+        appBuffer = ByteBuffer.allocate(appBufferSize);
+        outboundNetBuffer = ByteBuffer.allocate(netBufferSize);
+        peerAppData = ByteBuffer.allocate(appBufferSize);
+        peerNetData = ByteBuffer.allocate(netBufferSize);
     }
 
     /**
@@ -386,17 +404,6 @@ public class EzyNioSecureSocketChannel
         return getOutputBytes(output);
     }
 
-    private void waitForReadable(long timeoutAt) throws IOException {
-        long timeout = timeoutAt - System.currentTimeMillis();
-        if (timeout <= 0 || channel.isBlocking()) {
-            return;
-        }
-        try (Selector selector = Selector.open()) {
-            channel.register(selector, SelectionKey.OP_READ);
-            selector.select(timeout);
-        }
-    }
-
     public void writeOrTimeout(
         SocketChannel channel,
         ByteBuffer buffer,
@@ -408,7 +415,10 @@ public class EzyNioSecureSocketChannel
             if (currentTime >= timeoutAt) {
                 throw new SSLException("Timeout");
             }
-            channel.write(buffer);
+            int writtenBytes = channel.write(buffer);
+            if (writtenBytes <= 0) {
+                throw new SSLException("Peer is not reading");
+            }
         }
     }
 

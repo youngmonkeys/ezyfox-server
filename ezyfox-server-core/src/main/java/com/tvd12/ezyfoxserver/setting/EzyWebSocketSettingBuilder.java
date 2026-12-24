@@ -1,5 +1,9 @@
 package com.tvd12.ezyfoxserver.setting;
 
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+
 public class EzyWebSocketSettingBuilder extends EzyAbstractSocketSettingBuilder<
     EzySimpleWebSocketSetting, EzyWebSocketSettingBuilder> {
 
@@ -11,6 +15,7 @@ public class EzyWebSocketSettingBuilder extends EzyAbstractSocketSettingBuilder<
     protected EzySimpleSslConfigSetting sslConfig;
     protected boolean managementEnable;
     protected boolean compressionEnable;
+    protected final Set<String> allowedOrigins = new HashSet<>();
 
     public EzyWebSocketSettingBuilder() {
         this.port = 2208;
@@ -69,6 +74,16 @@ public class EzyWebSocketSettingBuilder extends EzyAbstractSocketSettingBuilder<
         return this;
     }
 
+    public EzyWebSocketSettingBuilder allowedOrigin(String allowedOrigin) {
+        this.allowedOrigins.add(allowedOrigin);
+        return this;
+    }
+
+    public EzyWebSocketSettingBuilder allowedOrigins(Collection<String> allowedOrigins) {
+        this.allowedOrigins.addAll(allowedOrigins);
+        return this;
+    }
+
     @Override
     public EzySimpleWebSocketSetting newSetting() {
         EzySimpleWebSocketSetting p = new EzySimpleWebSocketSetting();
@@ -81,6 +96,7 @@ public class EzyWebSocketSettingBuilder extends EzyAbstractSocketSettingBuilder<
         p.setSslConfig(sslConfig);
         p.setManagementEnable(managementEnable);
         p.setCompressionEnable(compressionEnable);
+        p.setAllowedOrigins(new HashSet<>(allowedOrigins));
         return p;
     }
 }

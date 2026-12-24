@@ -18,15 +18,22 @@ import com.tvd12.ezyfoxserver.entity.EzySession;
 import com.tvd12.ezyfoxserver.nio.socket.EzySocketDataReceiver;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManager;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyHandlerGroupManagerAware;
+import com.tvd12.ezyfoxserver.setting.EzySimpleQueueCapacitySetting;
 import com.tvd12.ezyfoxserver.socket.*;
 import com.tvd12.ezyfoxserver.wrapper.EzySessionManager;
 import com.tvd12.ezyfoxserver.wrapper.EzySessionManagerAware;
+import com.tvd12.ezyfoxserver.util.EzyThrottledLogger;
 import lombok.Setter;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.channels.DatagramChannel;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 @SuppressWarnings("rawtypes")
 public class EzySimpleNioUdpDataHandler
@@ -49,11 +56,25 @@ public class EzySimpleNioUdpDataHandler
     protected EzyDatagramChannelPool datagramChannelPool;
     @Setter
     protected EzySocketDataReceiver socketDataReceiver;
+    protected final EzyThrottledLogger throttledLogger =
+        new EzyThrottledLogger(logger);
+
+    public static final int DEFAULT_QUEUE_CAPACITY =
+        EzySimpleQueueCapacitySetting.DEFAULT_UDP_DATA_HANDLER;
 
     public EzySimpleNioUdpDataHandler(int threadPoolSize) {
-        this.executorService = EzyExecutors.newFixedThreadPool(
+        this(threadPoolSize, DEFAULT_QUEUE_CAPACITY);
+    }
+
+    public EzySimpleNioUdpDataHandler(int threadPoolSize, int queueCapacity) {
+        this.executorService = new ThreadPoolExecutor(
             threadPoolSize,
-            "udp-data-handler"
+            threadPoolSize,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<>(queueCapacity),
+            EzyExecutors.newThreadFactory("udp-data-handler"),
+            new ThreadPoolExecutor.DiscardPolicy()
         );
     }
 
@@ -81,7 +102,7 @@ public class EzySimpleNioUdpDataHandler
                 }
             }
         } catch (Throwable e) {
-            logger.warn(
+            throttledLogger.info(
                 "handle received udp package: {} error: {}({})",
                 packet,
                 e.getClass().getName(),
@@ -103,7 +124,7 @@ public class EzySimpleNioUdpDataHandler
         long sessionId = EzyLongs.bin2long(sessionIdBytes);
         byte[] tokenSizeBytes = EzyBytes.copy(content, 8, 2);
         int tokenSize = EzyInts.bin2int(tokenSizeBytes);
-        if (tokenSize > 512) {
+        if (tokenSize > 512 || content.length < 10 + tokenSize) {
             return;
         }
         byte[] tokenBytes = EzyBytes.copy(content, 10, tokenSize);
@@ -111,19 +132,27 @@ public class EzySimpleNioUdpDataHandler
         if (session == null) {
             return;
         }
-        int responseCode = 498;
-        String token = new String(tokenBytes);
         String sessionToken = session.getToken();
-        if (sessionToken.equals(token)) {
-            responseCode = 200;
-            SocketAddress oldUdpAddress = session.getUdpClientAddress();
-            handlerGroupManager.unmapHandlerGroup(oldUdpAddress);
-            handlerGroupManager.mapSocketChannel(address, session);
-            ((EzyDatagramChannelAware) session).setDatagramChannel(channel);
-            ((EzyUdpClientAddressAware) session).setUdpClientAddress(address);
-            ((EzyDatagramChannelPoolAware) session).setDatagramChannelPool(datagramChannelPool);
+        if (sessionToken == null
+            || !MessageDigest.isEqual(
+                sessionToken.getBytes(StandardCharsets.UTF_8),
+                tokenBytes
+            )
+        ) {
+            throttledLogger.info(
+                "udp handshake from: {} has invalid token for session: {}",
+                address,
+                sessionId
+            );
+            return;
         }
-        response(session, responseCode);
+        SocketAddress oldUdpAddress = session.getUdpClientAddress();
+        handlerGroupManager.unmapHandlerGroup(oldUdpAddress);
+        handlerGroupManager.mapSocketChannel(address, session);
+        ((EzyDatagramChannelAware) session).setDatagramChannel(channel);
+        ((EzyUdpClientAddressAware) session).setUdpClientAddress(address);
+        ((EzyDatagramChannelPoolAware) session).setDatagramChannelPool(datagramChannelPool);
+        response(session, 200);
     }
 
     protected void response(EzySession recipient, int responseCode) throws Exception {

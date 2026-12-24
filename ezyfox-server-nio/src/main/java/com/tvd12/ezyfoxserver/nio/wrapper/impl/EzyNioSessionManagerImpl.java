@@ -3,7 +3,9 @@ package com.tvd12.ezyfoxserver.nio.wrapper.impl;
 import com.tvd12.ezyfox.pattern.EzyObjectFactory;
 import com.tvd12.ezyfoxserver.nio.entity.EzyNioSession;
 import com.tvd12.ezyfoxserver.nio.factory.EzyNioSessionFactory;
+import com.tvd12.ezyfoxserver.nio.socket.EzyNioSecureSocketChannel;
 import com.tvd12.ezyfoxserver.nio.wrapper.EzyNioSessionManager;
+import com.tvd12.ezyfoxserver.socket.EzyChannel;
 import com.tvd12.ezyfoxserver.wrapper.EzySimpleSessionManager;
 
 import static com.tvd12.ezyfoxserver.setting.EzySessionManagementSetting.EzyMaxRequestPerSecond;
@@ -14,6 +16,14 @@ public class EzyNioSessionManagerImpl
 
     protected EzyNioSessionManagerImpl(Builder builder) {
         super(builder);
+    }
+
+    @Override
+    protected boolean isHandshakeTimeoutSession(EzyNioSession session) {
+        EzyChannel channel = session.getChannel();
+        return channel instanceof EzyNioSecureSocketChannel
+            && session.isActivated()
+            && ((EzyNioSecureSocketChannel) channel).isHandshakeTimeout();
     }
 
     public static Builder builder() {

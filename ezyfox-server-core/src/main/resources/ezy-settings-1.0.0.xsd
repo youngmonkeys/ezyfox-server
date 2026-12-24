@@ -10,6 +10,8 @@
                 <xs:element ref="node-name" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="max-sessions" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="thread-pool-size" minOccurs="0" maxOccurs="1"/>
+                <xs:element ref="queue-capacity" minOccurs="0" maxOccurs="1"/>
+                <xs:element ref="ip-connection-limit" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="streaming" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="http" minOccurs="0" maxOccurs="1"/>
                 <xs:element ref="socket" minOccurs="0" maxOccurs="1"/>
@@ -34,6 +36,8 @@
     <xs:element name="protocols" type="protocols-type"/>
     <xs:element name="streaming" type="streaming-type"/>
     <xs:element name="thread-pool-size" type="thread-pool-size-type"/>
+    <xs:element name="queue-capacity" type="queue-capacity-type"/>
+    <xs:element name="ip-connection-limit" type="ip-connection-limit-type"/>
     <xs:element name="administrators" type="administrators-type"/>
     <xs:element name="session-management" type="session-management-type"/>
     <xs:element name="event-controllers" type="event-controllers-type"/>
@@ -51,6 +55,29 @@
             <xs:element name="socket-disconnection-handler" type="xs:integer" maxOccurs="1" minOccurs="0"/>
             <xs:element name="socket-user-removal-handler" type="xs:integer" maxOccurs="1" minOccurs="0"/>
         </xs:all>
+    </xs:complexType>
+
+    <xs:complexType name="queue-capacity-type">
+        <xs:all>
+            <xs:element name="statistics" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="socket-data-receiver" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="udp-data-handler" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+        </xs:all>
+    </xs:complexType>
+
+    <xs:complexType name="ip-connection-limit-type">
+        <xs:all>
+            <xs:element name="enable" type="xs:boolean" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="max-connections" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="max-new-connections-per-second" type="xs:integer" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="ignored-ips" type="ignored-ips-type" maxOccurs="1" minOccurs="0"/>
+        </xs:all>
+    </xs:complexType>
+
+    <xs:complexType name="ignored-ips-type">
+        <xs:sequence>
+            <xs:element name="ip" type="xs:string" maxOccurs="unbounded" minOccurs="0"/>
+        </xs:sequence>
     </xs:complexType>
 
     <xs:complexType name="streaming-type">
@@ -103,7 +130,14 @@
             <xs:element name="writer-thread-pool-size" type="xs:integer" maxOccurs="1" minOccurs="0"/>
             <xs:element name="management-enable" type="xs:boolean" maxOccurs="1" minOccurs="0"/>
             <xs:element name="compression-enable" type="xs:boolean" maxOccurs="1" minOccurs="0"/>
+            <xs:element name="allowed-origins" type="allowed-origins-type" maxOccurs="1" minOccurs="0"/>
         </xs:all>
+    </xs:complexType>
+
+    <xs:complexType name="allowed-origins-type">
+        <xs:sequence>
+            <xs:element name="origin" type="xs:string" maxOccurs="unbounded" minOccurs="0"/>
+        </xs:sequence>
     </xs:complexType>
 
     <xs:simpleType name="ssl-type-type">
@@ -209,9 +243,9 @@
     </xs:simpleType>
 
     <xs:complexType name="event-controllers-type">
-        <xs:all>
-            <xs:element ref="event-controller"/>
-        </xs:all>
+        <xs:sequence>
+            <xs:element ref="event-controller" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
     </xs:complexType>
 
     <xs:complexType name="event-controller-type">
@@ -233,9 +267,9 @@
     </xs:simpleType>
 
     <xs:complexType name="zones-type">
-        <xs:all>
-            <xs:element ref="zone" minOccurs="0"/>
-        </xs:all>
+        <xs:sequence>
+            <xs:element ref="zone" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
     </xs:complexType>
 
     <xs:complexType name="zone-type">

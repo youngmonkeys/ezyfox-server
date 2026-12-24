@@ -10,6 +10,7 @@ import javax.net.ssl.X509TrustManager;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 
+@Deprecated
 public class EzySslTrustManagerFactory extends TrustManagerFactorySpi {
 
     private static final TrustManager TRUST_MANAGER = new X509TrustManager() {

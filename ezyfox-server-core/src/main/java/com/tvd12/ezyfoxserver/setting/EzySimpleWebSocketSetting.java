@@ -7,8 +7,11 @@ import lombok.ToString;
 import javax.xml.bind.annotation.XmlAccessType;
 import javax.xml.bind.annotation.XmlAccessorType;
 import javax.xml.bind.annotation.XmlElement;
+import javax.xml.bind.annotation.XmlElementWrapper;
 import javax.xml.bind.annotation.XmlRootElement;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 @Setter
 @Getter
@@ -43,6 +46,10 @@ public class EzySimpleWebSocketSetting
     @XmlElement(name = "compression-enable")
     protected boolean compressionEnable;
 
+    @XmlElementWrapper(name = "allowed-origins")
+    @XmlElement(name = "origin")
+    protected Set<String> allowedOrigins = new HashSet<>();
+
     public EzySimpleWebSocketSetting() {
         super();
         setPort(2208);
@@ -66,6 +73,7 @@ public class EzySimpleWebSocketSetting
         map.put("sslConfig", sslConfig.toMap());
         map.put("managementEnable", managementEnable);
         map.put("compressionEnable", compressionEnable);
+        map.put("allowedOrigins", allowedOrigins);
         map.put("minHandlerThreadPoolSize", minHandlerThreadPoolSize);
         map.put("maxHandlerThreadPoolSize", maxHandlerThreadPoolSize);
         map.put("writerThreadPoolSize", writerThreadPoolSize);

@@ -110,9 +110,9 @@
     </xs:simpleType>
 
     <xs:complexType name="zones-type">
-        <xs:all>
-            <xs:element ref="zone" minOccurs="0"/>
-        </xs:all>
+        <xs:sequence>
+            <xs:element ref="zone" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
     </xs:complexType>
 
     <xs:complexType name="zone-type">

@@ -46,11 +46,15 @@ public class CompressionRawClient implements AutoCloseable {
     private long tcpSentBytes;
 
     public CompressionRawClient(String host, int port) throws IOException {
+        this(host, new Socket(host, port));
+    }
+
+    public CompressionRawClient(String host, Socket socket) throws IOException {
         MsgPackCodecCreator codecCreator = new MsgPackCodecCreator(true);
         this.host = host;
         this.encoder = codecCreator.newEncoder();
         this.decoder = codecCreator.newDecoder(Integer.MAX_VALUE);
-        this.socket = new Socket(host, port);
+        this.socket = socket;
         this.socket.setSoTimeout(5000);
         this.socket.setTcpNoDelay(true);
         this.input = new DataInputStream(socket.getInputStream());
@@ -271,6 +275,14 @@ public class CompressionRawClient implements AutoCloseable {
         System.arraycopy(buffer, 0, bytes, 0, bytes.length);
         EzyMessage message = EzyMessageReaders.bytesToMessage(bytes);
         return new Received(message, (EzyArray) decoder.decode(message, sessionKey));
+    }
+
+    public long getSessionId() {
+        return sessionId;
+    }
+
+    public String getToken() {
+        return token;
     }
 
     public boolean isServerCompressionEnable() {
